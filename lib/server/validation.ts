@@ -42,7 +42,7 @@ export function parseRegisterInput(value: Partial<RegisterInput> | null) {
     password: typeof value.password === 'string' ? value.password : '',
   }
 
-  if (input.name.length < 2 || input.company.length < 2 || input.phone.length < 7) return null
+  if (input.name.length < 2 || input.company.length < 2 || input.phone === null || input.phone.length < 7) return null
   if (!isEmail(input.email) || input.password.length < 8 || input.password.length > 128) return null
   return input
 }
@@ -171,9 +171,9 @@ export function parseTenantUpdates(value: Record<string, unknown> | null) {
 }
 
 function normalizePhone(value: unknown) {
-  const phone = cleanText(value, 40).replace(/[\\s()-]/g, '')
+  const phone = cleanText(value, 40).replace(/[\s()-]/g, '')
   if (!phone) return ''
-  return /^\\+?\\d{7,15}$/.test(phone) ? phone : null
+  return /^\+?\d{7,15}$/.test(phone) ? phone : null
 }
 
 function normalizeNrc(value: unknown) {
