@@ -42,6 +42,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     const rememberedEmail = localStorage.getItem('pamodziRememberedEmail')
+    // Reading browser storage after hydration is intentional.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (rememberedEmail) setEmail(rememberedEmail)
   }, [])
 
