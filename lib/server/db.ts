@@ -239,9 +239,28 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
 
   const propertyUnits = units || []
   const occupiedUnits = propertyUnits.filter(unit => unit.tenant_id).length
-  const monthlyRevenue = propertyUnits
-    .filter(unit => unit.tenant_id)
-    .reduce((sum, unit) => sum + Number(unit.rent_amount || 0), 0)
+  const tenantIds = [...new Set(propertyUnits.map(unit => unit.tenant_id).filter((id): id is string => !!id))]
+  let rentByTenant = new Map<string, number>()
+
+  if (tenantIds.length > 0) {
+    const { data: tenantRows, error: tenantError } = await supabase
+      .from('tenants')
+      .select('id, rent')
+      .eq('owner_id', userId)
+      .in('id', tenantIds)
+
+    if (tenantError) {
+      logError(tenantError, { operation: 'recalculatePropertySummary', userId, propertyId })
+      return null
+    }
+
+    rentByTenant = new Map((tenantRows || []).map(tenant => [tenant.id, Number(tenant.rent || 0)]))
+  }
+
+  const monthlyRevenue = propertyUnits.reduce(
+    (sum, unit) => sum + (unit.tenant_id ? rentByTenant.get(unit.tenant_id) || 0 : 0),
+    0
+  )
 
   const { error } = await supabase
     .from('properties')
