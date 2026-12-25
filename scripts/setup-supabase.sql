@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS public.properties (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_properties_unique_record
-  ON public.properties(owner_id, lower(name), lower(location), lower(type));
+  ON public.properties(owner_id, lower(btrim(name)), lower(btrim(location)), lower(btrim(type)));
 
 CREATE TABLE IF NOT EXISTS public.tenants (
   id TEXT PRIMARY KEY,
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS public.payments (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_unique_record
-  ON public.payments(owner_id, tenant_id, lower(ref), amount, date, lower(period), lower(method));
+  ON public.payments(owner_id, tenant_id, lower(btrim(ref)), amount, date, lower(btrim(period)), lower(btrim(method)));
 
 CREATE TABLE IF NOT EXISTS public.issues (
   id TEXT PRIMARY KEY,
@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS public.issues (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_issues_unique_record
-  ON public.issues(owner_id, tenant_id, lower(title), lower(description), lower(unit), lower(category), date);
+  ON public.issues(owner_id, tenant_id, lower(btrim(title)), lower(btrim(description)), lower(btrim(unit)), lower(btrim(category)), date);
 
 CREATE TABLE IF NOT EXISTS public.notifications (
   id TEXT PRIMARY KEY,
