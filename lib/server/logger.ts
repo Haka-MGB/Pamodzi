@@ -50,7 +50,7 @@ type LogEntry = RequestLogEntry | ErrorLogEntry | OperationLogEntry | DebugLogEn
 const SENSITIVE_LOG_KEYS = new Set([
   'email', 'phone', 'nrc', 'password', 'passwordhash', 'password_hash',
   'name', 'company', 'location', 'description', 'tenant', 'tenantname',
-  'initials', 'ref',
+  'initials', 'ref', 'propertyname', 'tenantid', 'userid', 'ownerid', 'propertyid',
 ])
 
 function sanitizeLogValue(value: unknown): unknown {
@@ -111,7 +111,7 @@ export function logRequest(request: NextRequest, extra: Record<string, unknown> 
       origin: request.headers.get('origin'),
       userAgent: request.headers.get('user-agent'),
       requestId,
-      ...extra,
+      ...(sanitizeLogValue(extra) as Record<string, unknown>),
     }
     
     console.info(formatLog(entry))
@@ -137,25 +137,22 @@ export function logError(err: unknown, context: Record<string, unknown> = {}) {
     
     if (err instanceof Error) {
       errorDetails = {
-        message: err.message,
-        stack: err.stack,
+        message: 'An application error occurred.',
         name: err.name,
       }
       // Handle Supabase/Postgres errors
       if ('code' in err) errorDetails.code = String(err.code)
-      if ('details' in err) errorDetails.details = String(err.details)
-      if ('hint' in err) errorDetails.hint = String(err.hint)
+      
     } else if (typeof err === 'object' && err !== null) {
       // Handle error-like objects (Supabase errors)
       errorDetails = {
-        message: 'message' in err ? String(err.message) : JSON.stringify(err),
+        message: 'An application error occurred.',
         code: 'code' in err ? String(err.code) : undefined,
-        details: 'details' in err ? String(err.details) : undefined,
-        hint: 'hint' in err ? String(err.hint) : undefined,
+        
       }
     } else {
       errorDetails = {
-        message: String(err),
+        message: 'An application error occurred.',
       }
     }
 
@@ -177,7 +174,7 @@ export function logError(err: unknown, context: Record<string, unknown> = {}) {
     }
   } catch (logErr) {
     // swallow to prevent logging errors from crashing the app
-    console.error('Failed to log error:', err, logErr)
+    console.error('Failed to write structured error log.')
   }
 }
 
