@@ -1,6 +1,10 @@
 BEGIN;
 
 -- Pamodzi business integrity migration
+-- IMPORTANT: tenant email/phone/NRC uniqueness assumes one tenant record per
+-- identity per account. Do not run until the product tenancy rule is confirmed.
+-- If multiple units per tenant or multiple tenants per unit are required, use
+-- a tenant-unit junction table instead of these identity uniqueness indexes.
 -- Review and back up the database before running. This migration does not
 -- delete or rewrite existing records. It stops if existing duplicates prevent
 -- the new constraints from being installed.
