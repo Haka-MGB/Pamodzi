@@ -51,6 +51,7 @@ export default function PaymentsPage() {
 
   const confirmingPayment = payments.find(p => p.id === confirmId)
   const tenantQuery = form.tenantName.trim().toLowerCase()
+  const selectedTenantIndex = filteredTenants.length > 0 ? activeTenantIndex % filteredTenants.length : 0
   const filteredTenants = useMemo(() => {
     const matches = tenantQuery.length === 0
       ? tenants
@@ -62,10 +63,6 @@ export default function PaymentsPage() {
 
     return matches.slice(0, 8)
   }, [tenantQuery, tenants])
-
-  useEffect(() => {
-    setActiveTenantIndex(0)
-  }, [tenantQuery, filteredTenants.length])
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -173,9 +170,9 @@ export default function PaymentsPage() {
       }
     }
 
-    if (e.key === 'Enter' && tenantPickerOpen && filteredTenants[activeTenantIndex]) {
+    if (e.key === 'Enter' && tenantPickerOpen && filteredTenants[selectedTenantIndex]) {
       e.preventDefault()
-      selectTenant(filteredTenants[activeTenantIndex])
+      selectTenant(filteredTenants[selectedTenantIndex])
     }
   }
 
@@ -319,7 +316,7 @@ export default function PaymentsPage() {
             <p className="text-lg font-bold">{confirmingPayment.tenant}</p>
             <p className="text-2xl font-extrabold mt-1 mb-1" style={{ color: 'var(--accent-primary)' }}>{fmtK(confirmingPayment.amount)}</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{confirmingPayment.unit} · {confirmingPayment.method} · {confirmingPayment.ref}</p>
-            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Confirming changes this payment's status to paid. No message is sent to the tenant.</p>
+            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Confirming changes this payment&apos;s status to paid. No message is sent to the tenant.</p>
           </div>
         )}
       </Modal>
@@ -404,7 +401,7 @@ export default function PaymentsPage() {
                           role="option"
                           aria-selected={form.tenantId === tenant.id}
                           className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors"
-                          style={{ background: index === activeTenantIndex ? 'var(--bg-page)' : 'transparent' }}
+                          style={{ background: index === selectedTenantIndex ? 'var(--bg-page)' : 'transparent' }}
                           onMouseEnter={() => setActiveTenantIndex(index)}
                           onMouseDown={e => e.preventDefault()}
                           onClick={() => selectTenant(tenant)}
