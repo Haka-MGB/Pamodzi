@@ -25,8 +25,17 @@ export async function POST(request: NextRequest) {
   const input = parseUnit(await readJson<Record<string, unknown>>(request))
   if (!input) return fail('Check the unit details.')
 
-  const unit = await addUnit(userId, input)
-
-  if (!unit) return fail('Unable to create unit.', 500)
-  return ok(unit, { status: 201 })
+  try {
+    const unit = await addUnit(userId, input)
+    if (!unit) return fail('Unable to create unit.', 500)
+    return ok(unit, { status: 201 })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'PAMODZI_DUPLICATE_UNIT') {
+      return fail('A unit with this name already exists in this property.', 409)
+    }
+    if (error instanceof Error && error.message === 'PAMODZI_PROPERTY_CAPACITY_REACHED') {
+      return fail('This property has reached its configured unit capacity.', 409)
+    }
+    throw error
+  }
 }
