@@ -1,52 +1,50 @@
 -- Pamodzi database access hardening
--- This application authenticates users with its own signed HTTP-only session
--- cookie and performs database access only from the server with the Supabase
--- service_role key. It does NOT use Supabase Auth user identities.
+-- The app authenticates with its own signed HTTP-only cookie and accesses
+-- Supabase only from the server with the service_role key. It does not use
+-- Supabase Auth identities, so application queries must enforce owner_id.
 --
--- Run in the Supabase SQL Editor after confirming the project and taking a
--- database backup. Do not put the service_role key in browser/client code.
---
--- The service_role key bypasses RLS. These statements remove direct table
--- access from anon/authenticated API roles and keep the server role's access.
+-- Review the listed tables against the live project before running. This
+-- script intentionally does not revoke privileges on unrelated public tables
+-- or sequences. Back up the database before applying.
 
 BEGIN;
 
-REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
-REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
-
-GRANT USAGE ON SCHEMA public TO service_role;
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
-
-ALTER TABLE IF EXISTS public.users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.properties ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.units ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.tenants ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.payments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.issues ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.notifications ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.activity ENABLE ROW LEVEL SECURITY;
-ALTER TABLE IF EXISTS public.revenue_data ENABLE ROW LEVEL SECURITY;
-
--- This application table is optional in some deployments.
 DO $$
+DECLARE
+  table_name text;
+  app_tables text[] := ARRAY[
+    'users',
+    'properties',
+    'units',
+    'tenants',
+    'payments',
+    'issues',
+    'notifications',
+    'activity',
+    'revenue_data'
+  ];
 BEGIN
-  IF to_regclass('public.maintenance_issues') IS NOT NULL THEN
-    EXECUTE 'ALTER TABLE public.maintenance_issues ENABLE ROW LEVEL SECURITY';
-  END IF;
+  FOREACH table_name IN ARRAY app_tables LOOP
+    IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM anon, authenticated', table_name);
+      EXECUTE format('GRANT ALL PRIVILEGES ON TABLE public.%I TO service_role', table_name);
+      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
+    END IF;
+  END LOOP;
 END
 $$;
 
 COMMIT;
 
--- Verification: these application tables should have no policies granting
--- anon/authenticated access. service_role is intentionally privileged.
+-- Review policies and RLS status after applying.
 SELECT schemaname, tablename, policyname, roles, cmd
 FROM pg_policies
 WHERE schemaname = 'public'
+  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data')
 ORDER BY tablename, policyname;
 
 SELECT schemaname, tablename, rowsecurity
 FROM pg_tables
 WHERE schemaname = 'public'
+  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data')
 ORDER BY tablename;
