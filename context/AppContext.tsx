@@ -324,6 +324,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     apiPost('/api/auth/logout').catch(() => undefined)
     setIsLoggedIn(false)
+    setUser(emptyUser)
+    setProperties([])
+    setUnits([])
+    setTenants([])
+    setPayments([])
+    setIssues([])
+    setNotifications([])
+    setActivity([])
+    setRevenueData([])
   }, [])
 
   const confirmPayment = useCallback(async (id: string) => {
