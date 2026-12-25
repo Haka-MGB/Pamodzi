@@ -16,6 +16,8 @@ The API must authenticate the Pamodzi session and every database operation must 
 
 ## Application-level ownership checks
 
+Application logging now recursively redacts common personal-data fields in structured context/metadata and records request paths without query strings. Review any new log fields before adding them; error messages and stack traces still require care not to embed secrets or personal data.
+
 Database write helpers now verify that referenced properties and tenants belong to the authenticated Pamodzi user before creating tenants, units, payments, or maintenance issues. Unit-to-tenant assignments are also checked against the unit's property. These are application checks because the service-role client bypasses Supabase RLS. They still require automated cross-account tests before merge.
 
 Session revocation remains process-local. Logging out deletes the browser cookie, but a copied signed session token is not guaranteed to be revoked across serverless instances before its expiry. A persistent shared session/revocation store is a separate follow-up.
