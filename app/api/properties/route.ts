@@ -15,7 +15,14 @@ export async function POST(request: NextRequest) {
   const duplicate = await hasDuplicateProperty(userId, input)
   if (duplicate) return fail('Duplicate property detected. Same name, location, and type already exists.', 409)
 
-  const property = await addProperty(userId, input)
-  if (!property) return fail('Unable to save property.', 500)
-  return ok(property, { status: 201 })
+  try {
+    const property = await addProperty(userId, input)
+    if (!property) return fail('Unable to save property.', 500)
+    return ok(property, { status: 201 })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'PAMODZI_DUPLICATE_PROPERTY') {
+      return fail('This property already exists in your account.', 409)
+    }
+    throw error
+  }
 }
