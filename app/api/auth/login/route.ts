@@ -10,7 +10,10 @@ import { parseLoginInput } from '@/lib/server/validation'
 export async function POST(request: NextRequest) {
   if (!requireSameOrigin(request)) return fail('Invalid request origin.', 403)
   
-  if (!rateLimit('login:global', 8, 60_000)) return fail('Too many login attempts. Try again shortly.', 429)
+  // x-real-ip is supplied by the hosting proxy; avoid a single global bucket
+  // that lets one client temporarily block every user from logging in.
+  const clientKey = request.headers.get('x-real-ip') || 'unknown-client'
+  if (!rateLimit(`login:${clientKey}`, 8, 60_000)) return fail('Too many login attempts. Try again shortly.', 429)
 
   const input = parseLoginInput(await readJson(request))
   if (!input) return fail('Enter a valid email and password.')
