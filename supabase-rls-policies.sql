@@ -21,7 +21,8 @@ DECLARE
     'issues',
     'notifications',
     'activity',
-    'revenue_data'
+    'revenue_data',
+    'maintenance_issues'
   ];
 BEGIN
   FOREACH table_name IN ARRAY app_tables LOOP
@@ -40,7 +41,7 @@ COMMIT;
 SELECT schemaname, tablename, policyname, roles, cmd
 FROM pg_policies
 WHERE schemaname = 'public'
-  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data')
+  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data','maintenance_issues')
 ORDER BY tablename, policyname;
 
 SELECT schemaname, tablename, rowsecurity
