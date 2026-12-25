@@ -14,7 +14,14 @@ export async function POST(request: NextRequest) {
   const duplicate = await hasDuplicatePayment(userId, input)
   if (duplicate) return fail('Duplicate payment detected. Each payment must be unique.', 409)
 
-  const payment = await addPayment(userId, input)
-  if (!payment) return fail('Unable to save payment.', 500)
-  return ok(payment, { status: 201 })
+  try {
+    const payment = await addPayment(userId, input)
+    if (!payment) return fail('Unable to save payment.', 500)
+    return ok(payment, { status: 201 })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'PAMODZI_DUPLICATE_PAYMENT') {
+      return fail('This payment reference has already been recorded for this tenant and period.', 409)
+    }
+    throw error
+  }
 }
