@@ -391,6 +391,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateProperty = useCallback(async (id: string, updates: Partial<Property>) => {
     const property = requireApiItem(await apiPatch<Property>(`/api/properties/${id}`, updates), isProperty, 'Unable to update property.')
     setProperties(prev => prev.map(p => p.id === id ? property : p))
+    if (updates.name !== undefined) {
+      setTenants(prev => prev.map(tenant => tenant.propertyId === id
+        ? { ...tenant, propertyName: property.name }
+        : tenant
+      ))
+    }
   }, [])
 
   const deleteProperty = useCallback(async (id: string, password?: string) => {
