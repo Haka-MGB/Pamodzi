@@ -263,6 +263,28 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
   return { totalUnits, occupiedUnits, monthlyRevenue }
 }
 
+async function ownsProperty(userId: string, propertyId: string) {
+  const supabase = await getSupabaseClient()
+  const { data, error } = await supabase
+    .from('properties')
+    .select('id')
+    .eq('id', propertyId)
+    .eq('owner_id', userId)
+    .maybeSingle()
+  return !error && !!data
+}
+
+async function getOwnedTenantPropertyId(userId: string, tenantId: string) {
+  const supabase = await getSupabaseClient()
+  const { data, error } = await supabase
+    .from('tenants')
+    .select('property_id')
+    .eq('id', tenantId)
+    .eq('owner_id', userId)
+    .maybeSingle()
+  return error ? null : data?.property_id ?? null
+}
+
 // ─── Public API ─────────────────────────────────────────────────────────
 
 let isInitialized = false
@@ -537,6 +559,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
   
   try {
     const supabase = await getSupabaseClient()
+    if (!await ownsProperty(userId, input.propertyId)) return null
     const now = new Date().toISOString()
     const tenantId = id('t')
 
@@ -681,6 +704,7 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
     }
 
     const supabase = await getSupabaseClient()
+    if (!await getOwnedTenantPropertyId(userId, input.tenantId)) return null
     const now = new Date().toISOString()
     const paymentId = id('pay')
 
@@ -830,6 +854,7 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
     }
 
     const supabase = await getSupabaseClient()
+    if (!await getOwnedTenantPropertyId(userId, input.tenantId)) return null
     const now = new Date().toISOString()
     const issueId = id('i')
 
@@ -933,6 +958,7 @@ export async function updateIssue(userId: string, issueId: string, updates: Part
 
 export async function updateTenant(userId: string, tenantId: string, updates: Partial<Tenant>) {
   const supabase = await getSupabaseClient()
+  if (updates.propertyId && !await ownsProperty(userId, updates.propertyId)) return null
   const now = new Date().toISOString()
 
   const candidateEmail = updates.email ?? undefined
@@ -1148,6 +1174,11 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
     }
 
     const supabase = await getSupabaseClient()
+    if (!await ownsProperty(userId, input.propertyId)) return null
+    if (input.tenantId) {
+      const tenantPropertyId = await getOwnedTenantPropertyId(userId, input.tenantId)
+      if (tenantPropertyId !== input.propertyId) return null
+    }
     const now = new Date().toISOString()
     const unitId = id('unit')
 
@@ -1212,6 +1243,10 @@ export async function updateUnit(userId: string, unitId: string, updates: Partia
     }
 
     const nextTenantId = updates.tenantId !== undefined ? updates.tenantId ?? null : existingResult.data.tenant_id ?? null
+    if (nextTenantId) {
+      const tenantPropertyId = await getOwnedTenantPropertyId(userId, nextTenantId)
+      if (tenantPropertyId !== existingResult.data.property_id) return null
+    }
     const requestedStatus = updates.status ?? existingResult.data.status
     const derivedStatus = nextTenantId ? 'occupied' : requestedStatus === 'maintenance' ? 'maintenance' : 'vacant'
 
