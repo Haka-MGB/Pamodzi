@@ -42,8 +42,7 @@ export default function ActivityFeed() {
               <Icon size={14} />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs" style={{ color: 'var(--text-primary)' }}
-                 dangerouslySetInnerHTML={{ __html: a.text }} />
+              <p className="text-xs" style={{ color: 'var(--text-primary)' }}>{a.text}</p>
               <p className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{a.time}</p>
             </div>
           </div>
