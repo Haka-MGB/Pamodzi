@@ -1,5 +1,4 @@
 'use client'
-import { useRef, useState } from 'react'
 import { useApp } from '@/context/AppContext'
 import { User, Shield, Bell, Settings2, Camera } from 'lucide-react'
 
@@ -15,9 +14,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 }
 
 export default function SettingsPage() {
-  const { user, darkMode, toggleDark, showToast } = useApp()
-  const [photoName, setPhotoName] = useState('')
-  const photoInputRef = useRef<HTMLInputElement>(null)
+  const { user, darkMode, toggleDark } = useApp()
 
   function handleToggleDarkMode() {
     if (!window.confirm('Save this theme preference change?')) return
