@@ -36,7 +36,6 @@ export default function Topnav({ onMenuClick }: TopnavProps) {
 
   const pageTitle = BREADCRUMBS[pathname] ?? 'Pamodzi'
 
-  const selectedSearchIndex = searchResults.length > 0 ? activeSearchIndex % searchResults.length : 0
   const searchResults = search.trim().length > 0
     ? tenants.filter(t => {
         const q = search.toLowerCase()
@@ -45,6 +44,7 @@ export default function Topnav({ onMenuClick }: TopnavProps) {
           t.propertyName.toLowerCase().includes(q)
       }).slice(0, 8)
     : []
+  const selectedSearchIndex = searchResults.length > 0 ? activeSearchIndex % searchResults.length : 0
 
   useEffect(() => {
     function handle(e: MouseEvent) {
