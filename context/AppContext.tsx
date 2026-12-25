@@ -312,6 +312,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPayments(prev => [payment, ...prev])
   }, [])
 
+  const recomputePropertySummaries = useCallback((nextUnits: Unit[], nextTenants: Tenant[] = tenants) => {
+    setProperties(prev => prev.map(property => {
+      const propertyUnits = nextUnits.filter(unit => unit.propertyId === property.id)
+      const occupiedUnits = propertyUnits.filter(unit => unit.status === 'occupied').length
+      const monthlyRevenue = propertyUnits.reduce((sum, unit) => {
+        if (!unit.tenantId) return sum
+        const tenant = nextTenants.find(item => item.id === unit.tenantId)
+        return sum + (tenant?.rent ?? 0)
+      }, 0)
+
+      return {
+        ...property,
+        occupiedUnits,
+        monthlyRevenue,
+      }
+    }))
+  }, [tenants])
+
   const addTenant = useCallback(async (t: Omit<Tenant, 'id'>) => {
     const tenant = requireApiItem(await apiPost<Tenant>('/api/tenants', t), isTenant, 'Unable to save tenant.')
     const nextTenants = [tenant, ...tenants]
@@ -388,24 +406,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const nextNotifications = await apiPost<Notification[]>('/api/notifications/read-all')
     setNotifications(safeArray(nextNotifications, isNotification))
   }, [])
-
-  const recomputePropertySummaries = useCallback((nextUnits: Unit[], nextTenants: Tenant[] = tenants) => {
-    setProperties(prev => prev.map(property => {
-      const propertyUnits = nextUnits.filter(unit => unit.propertyId === property.id)
-      const occupiedUnits = propertyUnits.filter(unit => unit.status === 'occupied').length
-      const monthlyRevenue = propertyUnits.reduce((sum, unit) => {
-        if (!unit.tenantId) return sum
-        const tenant = nextTenants.find(item => item.id === unit.tenantId)
-        return sum + (tenant?.rent ?? 0)
-      }, 0)
-
-      return {
-        ...property,
-        occupiedUnits,
-        monthlyRevenue,
-      }
-    }))
-  }, [tenants])
 
   const addUnit = useCallback(async (u: Omit<Unit, 'id' | 'tenantName' | 'tenantEmail' | 'tenantPhone'>) => {
     const unit = requireApiItem(await apiPost<Unit>('/api/units', u), isUnit, 'Unable to add unit.')
