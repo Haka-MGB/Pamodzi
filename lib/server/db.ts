@@ -516,9 +516,6 @@ export async function addProperty(userId: string, input: Omit<Property, 'id'>) {
         userId, 
         input,
         errorCode: error.code,
-        errorMessage: error.message,
-        errorDetails: error.details,
-        errorHint: error.hint 
       })
       logOperation('addProperty', 'failed', { userId, propertyName: input.name, reason: error.code || 'database_error' })
       return null
@@ -622,11 +619,8 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
         userId, 
         input,
         errorCode: error.code,
-        errorMessage: error.message,
-        errorDetails: error.details,
-        errorHint: error.hint 
       })
-      logOperation('addTenant', 'failed', { userId, tenantName: input.name, reason: error.message })
+      logOperation('addTenant', 'failed', { userId, tenantName: input.name, reason: error.code || 'database_error' })
       return null
     }
 
@@ -653,6 +647,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
           updated_at: now
         })
         .eq('id', unitsData.id)
+        .eq('owner_id', userId)
       
       if (unitError) {
         console.error('[WARN] Failed to update unit status.')
@@ -733,7 +728,7 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
 
     if (error) {
       logError(error, { operation: 'addPayment', userId, input })
-      logOperation('addPayment', 'failed', { userId, tenantId: input.tenantId, reason: error.message })
+      logOperation('addPayment', 'failed', { userId, tenantId: input.tenantId, reason: error.code || 'database_error' })
       return null
     }
 
@@ -884,7 +879,7 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
 
     if (error) {
       logError(error, { operation: 'addIssue', userId, input })
-      logOperation('addIssue', 'failed', { userId, title: input.title, reason: error.message })
+      logOperation('addIssue', 'failed', { userId, title: input.title, reason: error.code || 'database_error' })
       return null
     }
 
@@ -1054,6 +1049,7 @@ export async function deleteTenant(userId: string, tenantId: string) {
             updated_at: now
           })
           .eq('id', unitsData.id)
+          .eq('owner_id', userId)
         
         if (unitError) {
           console.error('[WARN] Failed to reset unit status.')
@@ -1204,7 +1200,7 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
 
     if (error) {
       logError(error, { operation: 'addUnit', userId, input })
-      logOperation('addUnit', 'failed', { userId, unitName: input.unitName, reason: error.message })
+      logOperation('addUnit', 'failed', { userId, unitName: input.unitName, reason: error.code || 'database_error' })
       return null
     }
 
