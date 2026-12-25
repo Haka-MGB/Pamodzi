@@ -65,7 +65,7 @@ export function parseProperty(value: Partial<Property> | null) {
     occupiedUnits: 0,
     monthlyRevenue: 0,
   }
-  if (!property.name || !property.location || property.totalUnits < 1) return null
+  if (!property.name || !property.location || !Number.isInteger(property.totalUnits) || property.totalUnits < 1) return null
   return property
 }
 
@@ -85,7 +85,7 @@ export function parsePropertyUpdates(value: Record<string, unknown> | null) {
     if (!updates.type) return null
   }
   if (value.totalUnits !== undefined) updates.totalUnits = cleanNumber(value.totalUnits)
-  if (updates.totalUnits !== undefined && updates.totalUnits < 1) return null
+  if (updates.totalUnits !== undefined && (!Number.isInteger(updates.totalUnits) || updates.totalUnits < 1)) return null
   return Object.keys(updates).length > 0 ? updates : null
 }
 
@@ -106,7 +106,7 @@ export function parseTenant(value: Partial<Tenant> | null) {
     unit: cleanText(value.unit, 30),
     propertyId: cleanText(value.propertyId, 60),
     propertyName: cleanText(value.propertyName),
-    rent: cleanNumber(value.rent),
+    rent: Number(value.rent),
     leaseStart: cleanText(value.leaseStart, 40),
     leaseEnd: cleanText(value.leaseEnd, 40),
     status,
@@ -115,7 +115,7 @@ export function parseTenant(value: Partial<Tenant> | null) {
     nrc: normalizeNrc(value.nrc),
     sex,
   }
-  if (!tenant.name || !tenant.unit || !tenant.propertyId || tenant.rent < 0) return null
+  if (!tenant.name || !tenant.unit || !tenant.propertyId || !Number.isFinite(tenant.rent) || tenant.rent < 0) return null
   if (tenant.email && !isEmail(tenant.email)) return null
   if (!tenant.nrc) return null
   if (!tenant.sex) return null
