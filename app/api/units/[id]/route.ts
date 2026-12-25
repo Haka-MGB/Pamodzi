@@ -20,6 +20,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (error instanceof Error && error.message === 'PAMODZI_DUPLICATE_UNIT') {
       return fail('A unit with this name already exists in this property.', 409)
     }
+    if (error instanceof Error && error.message === 'PAMODZI_OCCUPIED_UNIT_RENAME') {
+      return fail('An occupied unit cannot be renamed until its tenant is removed or reassigned.', 409)
+    }
     throw error
   }
 }
