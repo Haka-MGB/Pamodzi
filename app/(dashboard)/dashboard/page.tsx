@@ -128,7 +128,7 @@ export default function DashboardPage() {
                 </div>
                 <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>No revenue data yet</p>
                 <p className="text-xs max-w-xs" style={{ color: 'var(--text-muted)' }}>
-                  Revenue trends will appear here once you start recording payments from your tenants.
+                  Revenue trends will appear here once you confirm tenant payments.
                 </p>
               </div>
             ) : (
