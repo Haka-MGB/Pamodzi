@@ -12,9 +12,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!input) return fail('Check the unit update details.')
 
   const id = (await params).id
-  const unit = await updateUnit(userId, id, input)
-  if (!unit) return fail('Unit not found.', 404)
-  return ok(unit)
+  try {
+    const unit = await updateUnit(userId, id, input)
+    if (!unit) return fail('Unit not found or could not be updated.', 404)
+    return ok(unit)
+  } catch (error) {
+    if (error instanceof Error && error.message === 'PAMODZI_DUPLICATE_UNIT') {
+      return fail('A unit with this name already exists in this property.', 409)
+    }
+    throw error
+  }
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
