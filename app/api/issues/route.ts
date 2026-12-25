@@ -14,7 +14,14 @@ export async function POST(request: NextRequest) {
   const duplicate = await hasDuplicateIssue(userId, input)
   if (duplicate) return fail('Duplicate maintenance log detected. This exact log already exists.', 409)
 
-  const issue = await addIssue(userId, input)
-  if (!issue) return fail('Unable to save issue.', 500)
-  return ok(issue, { status: 201 })
+  try {
+    const issue = await addIssue(userId, input)
+    if (!issue) return fail('Unable to save issue.', 500)
+    return ok(issue, { status: 201 })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'PAMODZI_DUPLICATE_ISSUE') {
+      return fail('This maintenance issue has already been logged.', 409)
+    }
+    throw error
+  }
 }
