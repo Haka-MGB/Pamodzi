@@ -19,6 +19,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (error instanceof Error && error.message === 'PAMODZI_PROPERTY_CAPACITY_TOO_LOW') {
       return fail('Total units cannot be lower than the number of units already created.', 409)
     }
+    if (error instanceof Error && error.message === 'PAMODZI_DUPLICATE_PROPERTY') {
+      return fail('Another property with the same name, location, and type already exists.', 409)
+    }
     throw error
   }
 }
