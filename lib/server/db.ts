@@ -793,6 +793,17 @@ export async function updateProperty(userId: string, propertyId: string, updates
   const supabase = await getSupabaseClient()
   const now = new Date().toISOString()
 
+  if (updates.totalUnits !== undefined) {
+    const { count, error: countError } = await supabase
+      .from('units')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', userId)
+      .eq('property_id', propertyId)
+
+    if (countError) return null
+    if ((count || 0) > updates.totalUnits) throw new Error('PAMODZI_PROPERTY_CAPACITY_TOO_LOW')
+  }
+
   const dbUpdates: Database['public']['Tables']['properties']['Update'] = { updated_at: now }
   if (updates.name !== undefined) dbUpdates.name = updates.name
   if (updates.location !== undefined) dbUpdates.location = updates.location
@@ -807,6 +818,7 @@ export async function updateProperty(userId: string, propertyId: string, updates
     .select()
     .single()
 
+  if (error?.code === '23514') throw new Error('PAMODZI_PROPERTY_CAPACITY_TOO_LOW')
   if (error || !data) {
     console.error('Property update failed.')
     return null
@@ -1192,6 +1204,27 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
 
     const supabase = await getSupabaseClient()
     if (!await ownsProperty(userId, input.propertyId)) return null
+
+    const { data: property, error: propertyError } = await supabase
+      .from('properties')
+      .select('total_units')
+      .eq('id', input.propertyId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (propertyError || !property) return null
+
+    const { count: unitCount, error: unitCountError } = await supabase
+      .from('units')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', userId)
+      .eq('property_id', input.propertyId)
+
+    if (unitCountError) return null
+    if (property.total_units > 0 && (unitCount || 0) >= property.total_units) {
+      throw new Error('PAMODZI_PROPERTY_CAPACITY_REACHED')
+    }
+
     if (input.tenantId) {
       const tenantPropertyId = await getOwnedTenantPropertyId(userId, input.tenantId)
       if (tenantPropertyId !== input.propertyId) return null
@@ -1219,6 +1252,8 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_UNIT')
+    if (error?.code === '23514') throw new Error('PAMODZI_PROPERTY_CAPACITY_REACHED')
     if (error) {
       logError(error, { operation: 'addUnit', userId, input })
       logOperation('addUnit', 'failed', { userId, unitName: input.unitName, reason: error.code || 'database_error' })
@@ -1235,6 +1270,7 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
     logOperation('addUnit', 'completed', { userId, unitId, unitName: input.unitName })
     return unitFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addUnit', userId, input })
     logOperation('addUnit', 'failed', { userId, unitName: input.unitName })
     return null
