@@ -197,6 +197,53 @@ export function parseUnit(value: Record<string, unknown> | null) {
   return unit as Omit<Unit, 'id'>
 }
 
+export function parseUnitUpdates(value: Record<string, unknown> | null) {
+  if (!value) return null
+
+  const updates: Omit<Partial<Unit>, 'tenantId' | 'unitNumber' | 'notes'> & {
+    tenantId?: string | null
+    unitNumber?: string | null
+    notes?: string | null
+  } = {}
+
+  if (value.unitName !== undefined) {
+    const unitName = cleanText(value.unitName, 120)
+    if (!unitName) return null
+    updates.unitName = unitName
+  }
+
+  if (value.unitNumber !== undefined) {
+    updates.unitNumber = value.unitNumber === null
+      ? null
+      : cleanText(value.unitNumber, 60) || null
+  }
+
+  if (value.rentAmount !== undefined) {
+    const rentAmount = Number(value.rentAmount)
+    if (!Number.isFinite(rentAmount) || rentAmount < 0) return null
+    updates.rentAmount = rentAmount
+  }
+
+  if (value.status !== undefined) {
+    if (!['vacant', 'occupied', 'maintenance'].includes(value.status as string)) return null
+    updates.status = value.status as Unit['status']
+  }
+
+  if (value.tenantId !== undefined) {
+    updates.tenantId = value.tenantId === null
+      ? null
+      : cleanText(value.tenantId, 60) || null
+  }
+
+  if (value.notes !== undefined) {
+    updates.notes = value.notes === null
+      ? null
+      : cleanText(value.notes, 1000) || null
+  }
+
+  return Object.keys(updates).length > 0 ? updates : null
+}
+
 export function parseIssue(value: Record<string, unknown> | null) {
   if (!value) return null
   const issue = {
