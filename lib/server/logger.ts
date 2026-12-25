@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server'
 import crypto from 'crypto'
+import { AsyncLocalStorage } from 'node:async_hooks'
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -65,19 +66,19 @@ function sanitizeLogValue(value: unknown): unknown {
   )
 }
 
-// Thread-local storage for request context
-const asyncLocalStorage = new Map<string, string>()
+// Keep request IDs isolated across concurrent server requests.
+const asyncLocalStorage = new AsyncLocalStorage<string>()
 
 export function generateRequestId(): string {
   return crypto.randomUUID()
 }
 
 export function setRequestContext(requestId: string) {
-  asyncLocalStorage.set('requestId', requestId)
+  asyncLocalStorage.enterWith(requestId)
 }
 
 export function getRequestContext(): string | undefined {
-  return asyncLocalStorage.get('requestId')
+  return asyncLocalStorage.getStore()
 }
 
 function formatLog(entry: LogEntry): string {
