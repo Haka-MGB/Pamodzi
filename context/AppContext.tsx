@@ -195,6 +195,31 @@ function requireApiItem<T>(value: unknown, guard: (item: unknown) => item is T, 
   throw new Error(message)
 }
 
+function buildRevenueData(payments: Payment[], tenants: Tenant[], properties: Property[]): RevenueDataPoint[] {
+  const tenantById = new Map(tenants.map(tenant => [tenant.id, tenant]))
+  const byMonth = new Map<string, RevenueDataPoint>()
+
+  for (const payment of payments) {
+    if (payment.status !== 'paid' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(payment.date)) continue
+    const [year, month] = payment.date.split('-')
+    const monthKey = `${year}-${month}`
+    const tenant = tenantById.get(payment.tenantId)
+    if (!tenant) continue
+
+    let row = byMonth.get(monthKey)
+    if (!row) {
+      row = { month: monthKey, total: 0 }
+      for (const property of properties) row[property.id] = 0
+      byMonth.set(monthKey, row)
+    }
+
+    row[tenant.propertyId] = Number(row[tenant.propertyId] || 0) + payment.amount
+    row.total += payment.amount
+  }
+
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoggedIn,        setIsLoggedIn]        = useState(false)
   const [isLoading,         setIsLoading]         = useState(true)
@@ -231,14 +256,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     setUser(isUser(data.user) ? data.user : emptyUser)
-    setProperties(safeArray(data.properties, isProperty))
+    const nextProperties = safeArray(data.properties, isProperty)
+    const nextTenants = safeArray(data.tenants, isTenant)
+    const nextPayments = safeArray(data.payments, isPayment)
+
+    setProperties(nextProperties)
     setUnits(safeArray(data.units, isUnit))
-    setTenants(safeArray(data.tenants, isTenant))
-    setPayments(safeArray(data.payments, isPayment))
+    setTenants(nextTenants)
+    setPayments(nextPayments)
     setIssues(safeArray(data.issues, isIssue))
     setNotifications(safeArray(data.notifications, isNotification))
     setActivity(safeArray(data.activity, isActivityItem))
-    setRevenueData(safeArray(data.revenueData, isRevenueDataPoint))
+    setRevenueData(buildRevenueData(nextPayments, nextTenants, nextProperties))
   }, [])
 
   const refreshData = useCallback(async () => {
