@@ -139,8 +139,14 @@ export function parseTenantUpdates(value: Record<string, unknown> | null) {
     if (!Number.isFinite(rent) || rent < 0) return null
     updates.rent = rent
   }
-  if (value.leaseStart !== undefined) updates.leaseStart = cleanText(value.leaseStart, 40)
-  if (value.leaseEnd !== undefined) updates.leaseEnd = cleanText(value.leaseEnd, 40)
+  if (value.leaseStart !== undefined) {
+    updates.leaseStart = cleanText(value.leaseStart, 40)
+    if (updates.leaseStart && !isDateOnly(updates.leaseStart)) return null
+  }
+  if (value.leaseEnd !== undefined) {
+    updates.leaseEnd = cleanText(value.leaseEnd, 40)
+    if (updates.leaseEnd && !isDateOnly(updates.leaseEnd)) return null
+  }
   if (value.email !== undefined) updates.email = cleanEmail(value.email)
   if (value.phone !== undefined) updates.phone = cleanText(value.phone, 40)
   if (value.nrc !== undefined) updates.nrc = normalizeNrc(value.nrc)
@@ -191,13 +197,13 @@ export function parsePayment(value: Record<string, unknown> | null) {
 
 export function parseUnit(value: Record<string, unknown> | null) {
   if (!value) return null
+  if (value.tenantId !== undefined && value.tenantId !== null && value.tenantId !== '') return null
   const unit = {
     propertyId: cleanText(value.propertyId, 60),
     unitName: cleanText(value.unitName, 120),
     unitNumber: cleanText(value.unitNumber, 60) || undefined,
     rentAmount: Number(value.rentAmount),
     status: value.status,
-    tenantId: cleanText(value.tenantId, 60) || undefined,
     notes: cleanText(value.notes, 1000) || undefined,
   }
   if (!unit.propertyId || !unit.unitName || !Number.isFinite(unit.rentAmount) || unit.rentAmount < 0) return null
@@ -207,6 +213,8 @@ export function parseUnit(value: Record<string, unknown> | null) {
 
 export function parseUnitUpdates(value: Record<string, unknown> | null) {
   if (!value) return null
+  // Tenant assignment is managed through tenant creation/deletion, not unit PATCH.
+  if (value.tenantId !== undefined) return null
 
   const updates: Omit<Partial<Unit>, 'tenantId' | 'unitNumber' | 'notes'> & {
     tenantId?: string | null
