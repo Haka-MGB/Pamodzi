@@ -577,12 +577,6 @@ function normalizeNrc(value: string | undefined) {
   return value ? value.trim().toUpperCase() : ''
 }
 
-async function findTenantConflict(userId: string, input: { email?: string; phone?: string; nrc?: string; ignoreId?: string }) {
-  // Rare exceptions are allowed: one tenant may rent more than one unit, and a unit may
-  // host multiple tenants. The original strict uniqueness guard created false conflicts
-  // for legitimate multi-unit leases, so we intentionally disable this in-app check.
-  return null
-}
 
 export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
   logOperation('addTenant', 'started', { userId, tenantName: input.name })
@@ -592,12 +586,6 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
     if (!await ownsProperty(userId, input.propertyId)) return null
     const now = new Date().toISOString()
     const tenantId = id('t')
-
-    const conflict = await findTenantConflict(userId, { email: input.email, phone: input.phone, nrc: input.nrc })
-    if (conflict) {
-      logOperation('addTenant', 'failed', { userId, tenantName: input.name, reason: `duplicate_${conflict}` })
-      return null
-    }
 
     const tenantData: Database['public']['Tables']['tenants']['Insert'] = {
       id: tenantId,
