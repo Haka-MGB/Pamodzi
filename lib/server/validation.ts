@@ -133,7 +133,6 @@ export function parseTenantUpdates(value: Record<string, unknown> | null) {
   if (value.rent !== undefined) updates.rent = cleanNumber(value.rent)
   if (value.leaseStart !== undefined) updates.leaseStart = cleanText(value.leaseStart, 40)
   if (value.leaseEnd !== undefined) updates.leaseEnd = cleanText(value.leaseEnd, 40)
-  if (value.status !== undefined) updates.status = normalizeEnum(value.status, ['active', 'overdue', 'vacating'] as const, 'active')
   if (value.email !== undefined) updates.email = cleanEmail(value.email)
   if (value.phone !== undefined) updates.phone = cleanText(value.phone, 40)
   if (value.nrc !== undefined) updates.nrc = normalizeNrc(value.nrc)
