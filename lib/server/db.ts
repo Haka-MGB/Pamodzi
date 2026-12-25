@@ -83,7 +83,7 @@ function tenantToDb(input: Omit<Tenant, 'id'>) {
     initials: input.initials,
     unit: input.unit,
     property_id: input.propertyId,
-    property_name: input.propertyName,
+    property_name: property.name,
     rent: input.rent,
     lease_start: input.leaseStart,
     lease_end: input.leaseEnd,
@@ -583,7 +583,25 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
   
   try {
     const supabase = await getSupabaseClient()
-    if (!await ownsProperty(userId, input.propertyId)) return null
+    const { data: property, error: propertyError } = await supabase
+      .from('properties')
+      .select('name')
+      .eq('id', input.propertyId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (propertyError || !property) return null
+
+    const { data: selectedUnit, error: unitLookupError } = await supabase
+      .from('units')
+      .select('id, unit_name')
+      .eq('owner_id', userId)
+      .eq('property_id', input.propertyId)
+      .eq('unit_name', input.unit)
+      .single()
+
+    if (unitLookupError || !selectedUnit) return null
+
     const now = new Date().toISOString()
     const tenantId = id('t')
 
@@ -594,7 +612,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       initials: input.initials,
       unit: input.unit,
       property_id: input.propertyId,
-      property_name: input.propertyName,
+      property_name: property.name,
       rent: input.rent,
       lease_start: input.leaseStart,
       lease_end: input.leaseEnd,
@@ -619,7 +637,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
         initials: input.initials,
         unit: input.unit,
         property_id: input.propertyId,
-        property_name: input.propertyName,
+        property_name: property.name,
         rent: input.rent,
         lease_start: input.leaseStart,
         lease_end: input.leaseEnd,
@@ -652,31 +670,23 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       return null
     }
     
-    const { data: unitsData } = await supabase
+    const { error: unitError } = await supabase
       .from('units')
-      .select('id')
+      .update({
+        status: 'occupied',
+        tenant_id: tenantId,
+        updated_at: now
+      })
+      .eq('id', selectedUnit.id)
       .eq('owner_id', userId)
-      .eq('property_id', input.propertyId)
-      .eq('unit_name', input.unit)
-      .single()
 
-    if (unitsData?.id) {
-      const { error: unitError } = await supabase
-        .from('units')
-        .update({
-          status: 'occupied',
-          tenant_id: tenantId,
-          updated_at: now
-        })
-        .eq('id', unitsData.id)
-        .eq('owner_id', userId)
-
-      if (unitError) {
-        logError(unitError, { operation: 'addTenant', userId, tenantId, unitId: unitsData.id })
-      } else {
-        await recalculatePropertySummary(userId, input.propertyId)
-      }
+    if (unitError) {
+      logError(unitError, { operation: 'addTenant', userId, tenantId, unitId: selectedUnit.id })
+      await supabase.from('tenants').delete().eq('id', tenantId).eq('owner_id', userId)
+      return null
     }
+
+    await recalculatePropertySummary(userId, input.propertyId)
     
     logOperation('addTenant', 'completed', { userId, tenantId, tenantName: input.name })
     return tenantFromDb(data)
@@ -724,7 +734,14 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
     }
 
     const supabase = await getSupabaseClient()
-    if (!await getOwnedTenantPropertyId(userId, input.tenantId)) return null
+    const { data: tenant, error: tenantError } = await supabase
+      .from('tenants')
+      .select('name, unit, rent')
+      .eq('id', input.tenantId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (tenantError || !tenant) return null
     const now = new Date().toISOString()
     const paymentId = id('pay')
 
@@ -733,9 +750,9 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
       id: paymentId,
       owner_id: userId,
       tenant_id: input.tenantId,
-      tenant: input.tenant,
-      unit: input.unit,
-      amount: input.amount,
+      tenant: tenant.name,
+      unit: tenant.unit,
+      amount: Number(tenant.rent),
       method: input.method,
       ref: input.ref,
       status: input.status,
@@ -887,16 +904,23 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
     }
 
     const supabase = await getSupabaseClient()
-    if (!await getOwnedTenantPropertyId(userId, input.tenantId)) return null
+    const { data: tenant, error: tenantError } = await supabase
+      .from('tenants')
+      .select('name, unit')
+      .eq('id', input.tenantId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (tenantError || !tenant) return null
     const now = new Date().toISOString()
     const issueId = id('i')
 
     const issueData: Database['public']['Tables']['issues']['Insert'] = {
       id: issueId,
       owner_id: userId,
-      tenant: input.tenant,
+      tenant: tenant.name,
       tenant_id: input.tenantId,
-      unit: input.unit,
+      unit: tenant.unit,
       title: input.title,
       description: input.description,
       category: input.category,
