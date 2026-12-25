@@ -12,7 +12,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!input) return fail('Check the unit update details.')
 
   const id = (await params).id
-  const unit = await updateUnit(userId, id, updates)
+  const unit = await updateUnit(userId, id, input)
   if (!unit) return fail('Unit not found.', 404)
   return ok(unit)
 }
