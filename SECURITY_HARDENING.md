@@ -48,4 +48,4 @@ The current tenant schema stores one `tenant_id` on each unit and one unit/prope
 
 Revenue charts currently read `revenue_data`, but the application has no writer that aggregates confirmed payments into that table. The chart therefore does not automatically become populated from recorded payments. Reminder delivery, password reset, profile editing, and notification preferences also remain unimplemented; the UI no longer claims these actions succeeded.
 
-The migration files have not been executed against the live Supabase project. Review and back up first.
+Do not run `supabase-business-integrity.sql` until the tenancy rule below is confirmed: its tenant identity indexes assume one tenant record per person per landlord account. If the intended product rule is multiple tenants sharing one unit or one tenant renting multiple units, the schema needs a tenant-unit junction table and the migration must be adjusted first. The migration files have not been executed against the live Supabase project. Review and back up first.
