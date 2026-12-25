@@ -238,7 +238,6 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
   }
 
   const propertyUnits = units || []
-  const totalUnits = propertyUnits.length
   const occupiedUnits = propertyUnits.filter(unit => unit.tenant_id).length
   const monthlyRevenue = propertyUnits
     .filter(unit => unit.tenant_id)
@@ -247,7 +246,6 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
   const { error } = await supabase
     .from('properties')
     .update({
-      total_units: totalUnits,
       occupied_units: occupiedUnits,
       monthly_revenue: monthlyRevenue,
       updated_at: new Date().toISOString(),
@@ -260,7 +258,7 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
     return null
   }
 
-  return { totalUnits, occupiedUnits, monthlyRevenue }
+  return { occupiedUnits, monthlyRevenue }
 }
 
 async function ownsProperty(userId: string, propertyId: string) {
@@ -314,7 +312,7 @@ export async function getUserByEmail(email: string) {
     const { data, error } = await supabase
       .from('users')
       .select('*')
-      .ilike('email', email)
+      .eq('email', email.trim().toLowerCase())
       .limit(1)
       .single()
 
@@ -409,16 +407,7 @@ export async function getAppData(userId: string) {
   const user = await getUserById(userId)
   if (!user) return null
 
-  const [
-    { data: properties },
-    { data: units },
-    { data: tenants },
-    { data: payments },
-    { data: issues },
-    { data: notifications },
-    { data: activity },
-    { data: revenueData },
-  ] = await Promise.all([
+  const results = await Promise.all([
     supabase.from('properties').select('*').eq('owner_id', userId),
     supabase.from('units').select('*, tenants!units_tenant_id_fkey(name, email, phone)').eq('owner_id', userId),
     supabase.from('tenants').select('*').eq('owner_id', userId),
@@ -428,6 +417,21 @@ export async function getAppData(userId: string) {
     supabase.from('activity').select('*').eq('owner_id', userId),
     supabase.from('revenue_data').select('*').eq('owner_id', userId),
   ])
+
+  if (results.some(result => result.error)) {
+    throw new Error('Unable to load all account data.')
+  }
+
+  const [
+    { data: properties },
+    { data: units },
+    { data: tenants },
+    { data: payments },
+    { data: issues },
+    { data: notifications },
+    { data: activity },
+    { data: revenueData },
+  ] = results
 
   return {
     user,
@@ -753,7 +757,7 @@ export async function confirmPayment(userId: string, paymentId: string) {
 
   const { data, error } = await supabase
     .from('payments')
-    .update({ status: 'paid', date: 'Today', updated_at: now })
+    .update({ status: 'paid', updated_at: now })
     .eq('id', paymentId)
     .eq('owner_id', userId)
     .select()
@@ -775,8 +779,6 @@ export async function updateProperty(userId: string, propertyId: string, updates
   if (updates.location !== undefined) dbUpdates.location = updates.location
   if (updates.type !== undefined) dbUpdates.type = updates.type
   if (updates.totalUnits !== undefined) dbUpdates.total_units = updates.totalUnits
-  if (updates.occupiedUnits !== undefined) dbUpdates.occupied_units = updates.occupiedUnits
-  if (updates.monthlyRevenue !== undefined) dbUpdates.monthly_revenue = updates.monthlyRevenue
 
   const { data, error } = await supabase
     .from('properties')
