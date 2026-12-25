@@ -1308,27 +1308,43 @@ export async function deleteUnit(userId: string, unitId: string) {
 
   try {
     const supabase = await getSupabaseClient()
+    const existing = await supabase
+      .from('units')
+      .select('id, property_id, unit_name, unit_number, rent_amount, status, tenant_id, notes')
+      .eq('id', unitId)
+      .eq('owner_id', userId)
+      .maybeSingle()
+
+    if (existing.error || !existing.data) {
+      logError(existing.error, { operation: 'deleteUnit', userId, unitId })
+      return { ok: false as const, reason: 'not_found' as const }
+    }
+
+    if (existing.data.tenant_id) {
+      return { ok: false as const, reason: 'occupied' as const }
+    }
 
     const { data, error } = await supabase
       .from('units')
       .delete()
       .eq('id', unitId)
       .eq('owner_id', userId)
+      .is('tenant_id', null)
       .select('id, property_id, unit_name, unit_number, rent_amount, status, tenant_id, notes')
-      .single()
+      .maybeSingle()
 
     if (error || !data) {
       logError(error, { operation: 'deleteUnit', userId, unitId })
       logOperation('deleteUnit', 'failed', { userId, unitId })
-      return null
+      return { ok: false as const, reason: 'not_found' as const }
     }
 
     await recalculatePropertySummary(userId, data.property_id)
     logOperation('deleteUnit', 'completed', { userId, unitId })
-    return unitFromDb(data as any)
+    return { ok: true as const, unit: unitFromDb(data as any) }
   } catch (err) {
     logError(err, { operation: 'deleteUnit', userId, unitId })
-    return null
+    return { ok: false as const, reason: 'not_found' as const }
   }
 }
 
