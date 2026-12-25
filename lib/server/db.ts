@@ -670,7 +670,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       return null
     }
     
-    const { error: unitError } = await supabase
+    const { data: assignedUnit, error: unitError } = await supabase
       .from('units')
       .update({
         status: 'occupied',
@@ -679,8 +679,10 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       })
       .eq('id', selectedUnit.id)
       .eq('owner_id', userId)
+      .select('id')
+      .maybeSingle()
 
-    if (unitError) {
+    if (unitError || !assignedUnit) {
       logError(unitError, { operation: 'addTenant', userId, tenantId, unitId: selectedUnit.id })
       await supabase.from('tenants').delete().eq('id', tenantId).eq('owner_id', userId)
       return null
