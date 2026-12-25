@@ -18,7 +18,8 @@ export async function POST(request: NextRequest) {
   if (!input) return fail('Check your account details. Passwords must be at least 8 characters.')
 
   const result = await createAccount(input)
-  if (!result.ok || !result.user) return fail(result.message, 409)
+  if (!result.ok) return fail(result.message, result.code === 'duplicate' ? 409 : 500)
+  if (!result.user) return fail('Unable to create account.', 500)
   const user = result.user
 
   const cookieStore = await cookies()
