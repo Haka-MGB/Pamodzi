@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Pamodzi business integrity migration
 -- Review and back up the database before running. This migration does not
 -- delete or rewrite existing records. It stops if existing duplicates prevent
@@ -129,3 +131,5 @@ CREATE TRIGGER trg_pamodzi_property_capacity_update
   BEFORE UPDATE OF total_units ON public.properties
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_pamodzi_property_capacity_update();
+
+COMMIT;
