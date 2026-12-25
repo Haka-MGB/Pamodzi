@@ -90,7 +90,9 @@ export function requireSameOrigin(request: NextRequest) {
   const refererHeader = request.headers.get('referer')
   const source = originHeader || refererHeader
 
-  if (!source) return false
+  // Safe reads may be issued by non-browser clients without Origin/Referer.
+  // Unsafe methods must provide one so cookie-authenticated writes fail closed.
+  if (!source) return ['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())
 
   try {
     return new URL(source).origin === request.nextUrl.origin
