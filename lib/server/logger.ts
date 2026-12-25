@@ -47,6 +47,24 @@ interface DebugLogEntry extends BaseLogEntry {
 
 type LogEntry = RequestLogEntry | ErrorLogEntry | OperationLogEntry | DebugLogEntry
 
+const SENSITIVE_LOG_KEYS = new Set([
+  'email', 'phone', 'nrc', 'password', 'passwordhash', 'password_hash',
+  'name', 'company', 'location', 'description', 'tenant', 'tenantname',
+  'initials', 'ref',
+])
+
+function sanitizeLogValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeLogValue)
+  if (!value || typeof value !== 'object') return value
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, nested]) => {
+      const normalizedKey = key.toLowerCase().replace(/[-_]/g, '')
+      return [key, SENSITIVE_LOG_KEYS.has(normalizedKey) ? '[REDACTED]' : sanitizeLogValue(nested)]
+    })
+  )
+}
+
 // Thread-local storage for request context
 const asyncLocalStorage = new Map<string, string>()
 
@@ -88,7 +106,7 @@ export function logRequest(request: NextRequest, extra: Record<string, unknown> 
       level: 'info',
       type: 'request',
       method: request.method,
-      url: request.url,
+      url: request.nextUrl.pathname,
       host: request.headers.get('host'),
       origin: request.headers.get('origin'),
       userAgent: request.headers.get('user-agent'),
@@ -147,7 +165,7 @@ export function logError(err: unknown, context: Record<string, unknown> = {}) {
       type: 'error',
       ...errorDetails,
       requestId: getRequestContext(),
-      context,
+      context: sanitizeLogValue(context) as Record<string, unknown>,
     }
     
     console.error(formatLog(entry))
@@ -178,7 +196,7 @@ export function logOperation(
       operation,
       status,
       requestId: getRequestContext(),
-      metadata,
+      metadata: sanitizeLogValue(metadata) as Record<string, unknown> | undefined,
     }
     
     const logFn = status === 'failed' ? console.error : console.info
@@ -198,7 +216,7 @@ export function logDebug(message: string, metadata?: Record<string, unknown>) {
       type: 'debug',
       message,
       requestId: getRequestContext(),
-      metadata,
+      metadata: sanitizeLogValue(metadata) as Record<string, unknown> | undefined,
     }
     console.debug(formatLog(entry))
   } catch {
