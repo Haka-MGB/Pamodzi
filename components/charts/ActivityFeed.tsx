@@ -26,7 +26,7 @@ export default function ActivityFeed() {
         </div>
         <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>No activity yet</p>
         <p className="text-xs max-w-xs" style={{ color: 'var(--text-muted)' }}>
-          Your recent actions and updates will appear here.
+          Activity tracking is not connected yet.
         </p>
       </div>
     )
