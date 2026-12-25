@@ -83,7 +83,7 @@ function tenantToDb(input: Omit<Tenant, 'id'>) {
     initials: input.initials,
     unit: input.unit,
     property_id: input.propertyId,
-    property_name: property.name,
+    property_name: input.propertyName,
     rent: input.rent,
     lease_start: input.leaseStart,
     lease_end: input.leaseEnd,
