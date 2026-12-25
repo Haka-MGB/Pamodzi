@@ -36,6 +36,7 @@ export default function Topnav({ onMenuClick }: TopnavProps) {
 
   const pageTitle = BREADCRUMBS[pathname] ?? 'Pamodzi'
 
+  const selectedSearchIndex = searchResults.length > 0 ? activeSearchIndex % searchResults.length : 0
   const searchResults = search.trim().length > 0
     ? tenants.filter(t => {
         const q = search.toLowerCase()
@@ -44,10 +45,6 @@ export default function Topnav({ onMenuClick }: TopnavProps) {
           t.propertyName.toLowerCase().includes(q)
       }).slice(0, 8)
     : []
-
-  useEffect(() => {
-    setActiveSearchIndex(0)
-  }, [searchResults.length])
 
   useEffect(() => {
     function handle(e: MouseEvent) {
@@ -85,7 +82,7 @@ export default function Topnav({ onMenuClick }: TopnavProps) {
 
     if (e.key === 'Enter') {
       e.preventDefault()
-      handleSearchSelection(searchResults[activeSearchIndex])
+      handleSearchSelection(searchResults[selectedSearchIndex])
     }
 
     if (e.key === 'Escape') setSearchOpen(false)
@@ -142,7 +139,7 @@ export default function Topnav({ onMenuClick }: TopnavProps) {
                       type="button"
                       className={cn(
                         'w-full px-3.5 py-3 text-left transition-colors',
-                        index === activeSearchIndex ? 'bg-[var(--bg-page)]' : 'hover:bg-[var(--bg-surface-hover)]',
+                        index === selectedSearchIndex ? 'bg-[var(--bg-page)]' : 'hover:bg-[var(--bg-surface-hover)]',
                       )}
                       onMouseDown={e => e.preventDefault()}
                       onClick={() => handleSearchSelection(result)}
