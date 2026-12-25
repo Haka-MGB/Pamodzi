@@ -293,7 +293,7 @@ export default function PaymentsPage() {
                       {p.status === 'pending' ? (
                         <button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button>
                       ) : p.status === 'overdue' ? (
-                        <button className="btn btn-sm" onClick={() => showToast('info', `Reminder sent to ${p.tenant}`)}>Remind</button>
+                        <button className="btn btn-sm" disabled title="Reminder delivery is not configured">Reminder unavailable</button>
                       ) : (
                         <button className="btn btn-sm" onClick={() => downloadReceipt(p.id)}>Receipt</button>
                       )}
@@ -319,7 +319,7 @@ export default function PaymentsPage() {
             <p className="text-lg font-bold">{confirmingPayment.tenant}</p>
             <p className="text-2xl font-extrabold mt-1 mb-1" style={{ color: 'var(--accent-primary)' }}>{fmtK(confirmingPayment.amount)}</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{confirmingPayment.unit} · {confirmingPayment.method} · {confirmingPayment.ref}</p>
-            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>A receipt will be logged and the tenant notified.</p>
+            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Confirming changes this payment's status to paid. No message is sent to the tenant.</p>
           </div>
         )}
       </Modal>
