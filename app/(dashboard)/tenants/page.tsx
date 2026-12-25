@@ -132,9 +132,6 @@ export default function TenantsPage() {
           footer={<>
             <button className="btn" onClick={() => setSelected(null)}>Close</button>
             <button className="btn" onClick={() => { setEditForm({ name: tenantDetail.name, unit: tenantDetail.unit, rent: String(tenantDetail.rent), email: tenantDetail.email || '', phone: tenantDetail.phone || '', nrc: tenantDetail.nrc || '', sex: tenantDetail.sex || 'male', leaseEnd: tenantDetail.leaseEnd }); setEditOpen(true) }}>Edit</button>
-            <button className="btn-primary btn" onClick={() => { showToast('success', `Reminder sent to ${tenantDetail.name}.`); setSelected(null) }}>
-              <Send size={13} /> Send reminder
-            </button>
             <button className="btn btn-sm" onClick={() => { setDeletingId(tenantDetail.id); setDeletePassword(''); setDeleteConfirmOpen(true) }}>Delete</button>
           </>}>
           <div className="flex items-center gap-4 mb-5 pb-5" style={{ borderBottom: '1px solid var(--border-light)' }}>
