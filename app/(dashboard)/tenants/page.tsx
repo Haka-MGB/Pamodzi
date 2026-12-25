@@ -4,7 +4,7 @@ import { useApp } from '@/context/AppContext'
 import { localDateInputValue, fmtK } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
-import { UserPlus, Search, ChevronRight, Mail, Phone, Send } from 'lucide-react'
+import { UserPlus, Search, ChevronRight, Mail, Phone } from 'lucide-react'
 
 export default function TenantsPage() {
   const { tenants, payments, properties, units, addTenant, updateTenant, deleteTenant, showToast } = useApp()
