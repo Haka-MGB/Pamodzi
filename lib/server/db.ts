@@ -254,7 +254,7 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
     .eq('owner_id', userId)
 
   if (error) {
-    logError(error, { operation: 'recalculatePropertySummary', userId, propertyId, totalUnits, occupiedUnits, monthlyRevenue })
+    logError(error, { operation: 'recalculatePropertySummary', userId, propertyId, occupiedUnits, monthlyRevenue })
     return null
   }
 
