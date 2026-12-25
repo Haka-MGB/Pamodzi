@@ -1220,7 +1220,7 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
   }
 }
 
-export async function updateUnit(userId: string, unitId: string, updates: Partial<Unit>) {
+export async function updateUnit(userId: string, unitId: string, updates: Omit<Partial<Unit>, 'tenantId' | 'unitNumber' | 'notes'> & { tenantId?: string | null; unitNumber?: string | null; notes?: string | null }) {
   logOperation('updateUnit', 'started', { userId, unitId })
 
   try {
