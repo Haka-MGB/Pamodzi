@@ -72,9 +72,18 @@ export function parseProperty(value: Partial<Property> | null) {
 export function parsePropertyUpdates(value: Record<string, unknown> | null) {
   if (!value) return null
   const updates: Partial<Property> = {}
-  if (value.name !== undefined) updates.name = cleanText(value.name)
-  if (value.location !== undefined) updates.location = cleanText(value.location)
-  if (value.type !== undefined) updates.type = cleanText(value.type, 60)
+  if (value.name !== undefined) {
+    updates.name = cleanText(value.name)
+    if (updates.name.length < 2) return null
+  }
+  if (value.location !== undefined) {
+    updates.location = cleanText(value.location)
+    if (!updates.location) return null
+  }
+  if (value.type !== undefined) {
+    updates.type = cleanText(value.type, 60)
+    if (!updates.type) return null
+  }
   if (value.totalUnits !== undefined) updates.totalUnits = cleanNumber(value.totalUnits)
   if (updates.totalUnits !== undefined && updates.totalUnits < 1) return null
   return Object.keys(updates).length > 0 ? updates : null
@@ -108,29 +117,28 @@ export function parseTenant(value: Partial<Tenant> | null) {
   if (!tenant.sex) return null
   
   // Validate lease dates
-  if (tenant.leaseStart && tenant.leaseEnd) {
-    const start = new Date(tenant.leaseStart)
-    const end = new Date(tenant.leaseEnd)
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      return null
-    }
-    if (end < start) {
-      return null
-    }
-  }
+  if ((tenant.leaseStart && !isDateOnly(tenant.leaseStart)) || (tenant.leaseEnd && !isDateOnly(tenant.leaseEnd))) return null
+  if (tenant.leaseStart && tenant.leaseEnd && tenant.leaseEnd < tenant.leaseStart) return null
   
   return tenant
 }
 
 export function parseTenantUpdates(value: Record<string, unknown> | null) {
   if (!value) return null
+  // Unit/property reassignment needs a dedicated workflow so both sides of
+  // the tenant-unit relationship can be changed together.
+  if (value.unit !== undefined || value.propertyId !== undefined || value.propertyName !== undefined) return null
   const updates: Partial<Tenant> = {}
-  if (value.name !== undefined) updates.name = cleanText(value.name)
+  if (value.name !== undefined) {
+    updates.name = cleanText(value.name)
+    if (updates.name.length < 2) return null
+  }
   if (value.initials !== undefined) updates.initials = cleanText(value.initials, 4)
-  if (value.unit !== undefined) updates.unit = cleanText(value.unit, 30)
-  if (value.propertyId !== undefined) updates.propertyId = cleanText(value.propertyId, 60)
-  if (value.propertyName !== undefined) updates.propertyName = cleanText(value.propertyName)
-  if (value.rent !== undefined) updates.rent = cleanNumber(value.rent)
+  if (value.rent !== undefined) {
+    const rent = Number(value.rent)
+    if (!Number.isFinite(rent) || rent < 0) return null
+    updates.rent = rent
+  }
   if (value.leaseStart !== undefined) updates.leaseStart = cleanText(value.leaseStart, 40)
   if (value.leaseEnd !== undefined) updates.leaseEnd = cleanText(value.leaseEnd, 40)
   if (value.email !== undefined) updates.email = cleanEmail(value.email)
@@ -146,7 +154,6 @@ export function parseTenantUpdates(value: Record<string, unknown> | null) {
     if (!isOneOf(value.status, ['active', 'overdue', 'vacating'] as const)) return null
     updates.status = value.status
   }
-  if (updates.rent !== undefined && updates.rent < 0) return null
   if (updates.email !== undefined && updates.email && !isEmail(updates.email)) return null
   if (updates.nrc !== undefined && !updates.nrc) return null
   return Object.keys(updates).length > 0 ? updates : null
@@ -178,7 +185,7 @@ export function parsePayment(value: Record<string, unknown> | null) {
     date: cleanText(value.date, 40),
     period: cleanText(value.period, 40),
   }
-  if (!payment.tenantId || !payment.tenant || !payment.ref || payment.amount <= 0) return null
+  if (!payment.tenantId || !payment.tenant || !payment.ref || !payment.method || !payment.period || !isDateOnly(payment.date) || payment.amount <= 0) return null
   return payment
 }
 
@@ -194,7 +201,7 @@ export function parseUnit(value: Record<string, unknown> | null) {
     notes: cleanText(value.notes, 1000) || undefined,
   }
   if (!unit.propertyId || !unit.unitName || !Number.isFinite(unit.rentAmount) || unit.rentAmount < 0) return null
-  if (!['vacant', 'occupied', 'maintenance'].includes(unit.status as string)) return null
+  if (!['vacant', 'maintenance'].includes(unit.status as string)) return null
   return unit as Omit<Unit, 'id'>
 }
 
@@ -226,7 +233,7 @@ export function parseUnitUpdates(value: Record<string, unknown> | null) {
   }
 
   if (value.status !== undefined) {
-    if (!['vacant', 'occupied', 'maintenance'].includes(value.status as string)) return null
+    if (!['vacant', 'maintenance'].includes(value.status as string)) return null
     updates.status = value.status as Unit['status']
   }
 
@@ -278,6 +285,12 @@ export function parseIssueUpdates(value: Record<string, unknown> | null) {
   const assignee = value.assignee !== undefined ? cleanText(value.assignee, 120) : undefined
   const updates = { ...(status ? { status } : {}), ...(assignee !== undefined ? { assignee } : {}) }
   return Object.keys(updates).length > 0 ? updates : null
+}
+
+function isDateOnly(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
 function cleanNumber(value: unknown) {
