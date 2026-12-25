@@ -3,7 +3,7 @@
 ## Architecture assumptions
 Pamodzi currently uses a custom HMAC-signed, HTTP-only session cookie. Its server-side database adapter uses the Supabase `service_role` key. It does not map Pamodzi user IDs to Supabase Auth user IDs. Therefore, do not use `auth.uid()` policies as the primary ownership control for this architecture.
 
-The API must authenticate the Pamodzi session and every database operation must constrain records by the authenticated Pamodzi `userId`. Keep the service-role key server-only.
+The API must authenticate the Pamodzi session and every database operation must constrain records by the authenticated Pamodzi `userId`. Keep the service-role key server-only. Request IDs use Node's `AsyncLocalStorage` so concurrent requests do not share a mutable global request context.
 
 ## Required operator actions
 
@@ -18,7 +18,7 @@ The API must authenticate the Pamodzi session and every database operation must 
 
 Application logging recursively redacts common personal-data fields in structured context/metadata and records request paths without query strings. Error logs now use a generic message and omit raw stack/details/hints, and direct database console logs no longer print raw provider errors. Review new log fields before adding them.
 
-Database write helpers now verify that referenced properties and tenants belong to the authenticated Pamodzi user before creating tenants, units, payments, or maintenance issues. Unit-to-tenant assignments are also checked against the unit's property. These are application checks because the service-role client bypasses Supabase RLS. The API route audit found owner filters on reads, updates, deletes, payment confirmation, and notification changes. Automated cross-account tests are still required before merge. A GitHub Actions workflow now runs dependency installation, ESLint, TypeScript checking, and a production build on pull requests; those checks must complete successfully.
+Database write helpers verify that referenced properties and tenants belong to the authenticated Pamodzi user before creating tenants, units, payments, or maintenance issues. Payment amounts and tenant/unit labels are read from the owned tenant record rather than trusted from the request; issue tenant/unit labels are also derived from the tenant record. These are application checks because the service-role client bypasses Supabase RLS. The API route audit found owner filters on reads, updates, deletes, payment confirmation, and notification changes. Automated cross-account tests are still required before merge. GitHub Actions runs dependency installation, a full npm audit, ESLint, TypeScript checking, validation tests, and a production build on pull requests. The dependency update moves Next.js and its matching ESLint config to 16.5.3; the refreshed lockfile audit reported zero vulnerabilities. The latest full CI run must still pass on the final branch head.
 
 Session revocation remains process-local. Logging out deletes the browser cookie, but a copied signed session token is not guaranteed to be revoked across serverless instances before its expiry. A persistent shared session/revocation store is a separate follow-up.
 
@@ -46,6 +46,11 @@ The follow-up review identified and addressed several correctness issues:
 
 The current tenant schema stores one `tenant_id` on each unit and one unit/property label on each tenant. However, the UI and old database helper comments suggest that multiple tenants may share a unit and that one tenant may rent multiple units. Those are many-to-many relationships and cannot be represented reliably by the current columns. Do not enable those workflows until the tenancy model is agreed and migrated.
 
-Revenue charts currently read `revenue_data`, but the application has no writer that aggregates confirmed payments into that table. The chart therefore does not automatically become populated from recorded payments. Reminder delivery, password reset, profile editing, and notification preferences also remain unimplemented; the UI no longer claims these actions succeeded.
+Revenue charts are now calculated from confirmed payments and their tenants' property IDs; they no longer depend on a manually populated `revenue_data` table. Payment and issue creation derive tenant labels from the owned tenant record. Automatic overdue detection is still not implemented because the payment model has no due-date/grace-period rule. In-app notification and activity tables still have no writers. Reminder delivery, password reset, profile editing, and notification preferences remain unimplemented; the UI no longer claims these actions succeeded.
 
 Do not run `supabase-business-integrity.sql` until the tenancy rule below is confirmed: its tenant identity indexes assume one tenant record per person per landlord account. If the intended product rule is multiple tenants sharing one unit or one tenant renting multiple units, the schema needs a tenant-unit junction table and the migration must be adjusted first. The migration files have not been executed against the live Supabase project. Review and back up first.
+
+
+## Data retention warning
+
+Deleting a tenant currently cascades to that tenant's payments and maintenance issues. Deleting a property cascades to its units, tenants, payments, and issues. This is destructive and may remove financial history needed for audit/accounting. Before production use, decide whether tenant/property deletion should be replaced by archival/soft deletion so historical payment and maintenance records remain available.
