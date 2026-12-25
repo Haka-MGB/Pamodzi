@@ -26,7 +26,7 @@ export default function ActivityFeed() {
         </div>
         <p className="text-sm font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>No activity yet</p>
         <p className="text-xs max-w-xs" style={{ color: 'var(--text-muted)' }}>
-          Your recent actions and updates will appear here.
+          Activity tracking is not connected yet.
         </p>
       </div>
     )
@@ -42,8 +42,7 @@ export default function ActivityFeed() {
               <Icon size={14} />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs" style={{ color: 'var(--text-primary)' }}
-                 dangerouslySetInnerHTML={{ __html: a.text }} />
+              <p className="text-xs" style={{ color: 'var(--text-primary)' }}>{a.text}</p>
               <p className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{a.time}</p>
             </div>
           </div>

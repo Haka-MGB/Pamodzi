@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server'
 import crypto from 'crypto'
+import { AsyncLocalStorage } from 'node:async_hooks'
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
@@ -47,19 +48,37 @@ interface DebugLogEntry extends BaseLogEntry {
 
 type LogEntry = RequestLogEntry | ErrorLogEntry | OperationLogEntry | DebugLogEntry
 
-// Thread-local storage for request context
-const asyncLocalStorage = new Map<string, string>()
+const SENSITIVE_LOG_KEYS = new Set([
+  'email', 'phone', 'nrc', 'password', 'passwordhash', 'password_hash',
+  'name', 'company', 'location', 'description', 'tenant', 'tenantname',
+  'initials', 'ref', 'propertyname', 'tenantid', 'userid', 'ownerid', 'propertyid',
+])
+
+function sanitizeLogValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeLogValue)
+  if (!value || typeof value !== 'object') return value
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, nested]) => {
+      const normalizedKey = key.toLowerCase().replace(/[-_]/g, '')
+      return [key, SENSITIVE_LOG_KEYS.has(normalizedKey) ? '[REDACTED]' : sanitizeLogValue(nested)]
+    })
+  )
+}
+
+// Keep request IDs isolated across concurrent server requests.
+const asyncLocalStorage = new AsyncLocalStorage<string>()
 
 export function generateRequestId(): string {
   return crypto.randomUUID()
 }
 
 export function setRequestContext(requestId: string) {
-  asyncLocalStorage.set('requestId', requestId)
+  asyncLocalStorage.enterWith(requestId)
 }
 
 export function getRequestContext(): string | undefined {
-  return asyncLocalStorage.get('requestId')
+  return asyncLocalStorage.getStore()
 }
 
 function formatLog(entry: LogEntry): string {
@@ -88,19 +107,19 @@ export function logRequest(request: NextRequest, extra: Record<string, unknown> 
       level: 'info',
       type: 'request',
       method: request.method,
-      url: request.url,
+      url: request.nextUrl.pathname,
       host: request.headers.get('host'),
       origin: request.headers.get('origin'),
       userAgent: request.headers.get('user-agent'),
       requestId,
-      ...extra,
+      ...(sanitizeLogValue(extra) as Record<string, unknown>),
     }
     
     console.info(formatLog(entry))
     return requestId
   } catch (e) {
     // best-effort: do not throw logging errors
-    console.error('Failed to log request', e)
+    console.error('Failed to write request log.')
   }
 }
 
@@ -119,25 +138,22 @@ export function logError(err: unknown, context: Record<string, unknown> = {}) {
     
     if (err instanceof Error) {
       errorDetails = {
-        message: err.message,
-        stack: err.stack,
+        message: 'An application error occurred.',
         name: err.name,
       }
       // Handle Supabase/Postgres errors
       if ('code' in err) errorDetails.code = String(err.code)
-      if ('details' in err) errorDetails.details = String(err.details)
-      if ('hint' in err) errorDetails.hint = String(err.hint)
+      
     } else if (typeof err === 'object' && err !== null) {
       // Handle error-like objects (Supabase errors)
       errorDetails = {
-        message: 'message' in err ? String(err.message) : JSON.stringify(err),
+        message: 'An application error occurred.',
         code: 'code' in err ? String(err.code) : undefined,
-        details: 'details' in err ? String(err.details) : undefined,
-        hint: 'hint' in err ? String(err.hint) : undefined,
+        
       }
     } else {
       errorDetails = {
-        message: String(err),
+        message: 'An application error occurred.',
       }
     }
 
@@ -147,7 +163,7 @@ export function logError(err: unknown, context: Record<string, unknown> = {}) {
       type: 'error',
       ...errorDetails,
       requestId: getRequestContext(),
-      context,
+      context: sanitizeLogValue(context) as Record<string, unknown>,
     }
     
     console.error(formatLog(entry))
@@ -159,7 +175,7 @@ export function logError(err: unknown, context: Record<string, unknown> = {}) {
     }
   } catch (logErr) {
     // swallow to prevent logging errors from crashing the app
-    console.error('Failed to log error:', err, logErr)
+    console.error('Failed to write structured error log.')
   }
 }
 
@@ -178,7 +194,7 @@ export function logOperation(
       operation,
       status,
       requestId: getRequestContext(),
-      metadata,
+      metadata: sanitizeLogValue(metadata) as Record<string, unknown> | undefined,
     }
     
     const logFn = status === 'failed' ? console.error : console.info
@@ -198,7 +214,7 @@ export function logDebug(message: string, metadata?: Record<string, unknown>) {
       type: 'debug',
       message,
       requestId: getRequestContext(),
-      metadata,
+      metadata: sanitizeLogValue(metadata) as Record<string, unknown> | undefined,
     }
     console.debug(formatLog(entry))
   } catch {

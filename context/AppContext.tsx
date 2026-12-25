@@ -195,6 +195,31 @@ function requireApiItem<T>(value: unknown, guard: (item: unknown) => item is T, 
   throw new Error(message)
 }
 
+function buildRevenueData(payments: Payment[], tenants: Tenant[], properties: Property[]): RevenueDataPoint[] {
+  const tenantById = new Map(tenants.map(tenant => [tenant.id, tenant]))
+  const byMonth = new Map<string, RevenueDataPoint>()
+
+  for (const payment of payments) {
+    if (payment.status !== 'paid' || !/^\d{4}-\d{2}-\d{2}$/.test(payment.date)) continue
+    const [year, month] = payment.date.split('-')
+    const monthKey = `${year}-${month}`
+    const tenant = tenantById.get(payment.tenantId)
+    if (!tenant) continue
+
+    let row = byMonth.get(monthKey)
+    if (!row) {
+      row = { month: monthKey, total: 0 }
+      for (const property of properties) row[property.id] = 0
+      byMonth.set(monthKey, row)
+    }
+
+    row[tenant.propertyId] = Number(row[tenant.propertyId] || 0) + payment.amount
+    row.total += payment.amount
+  }
+
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month))
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoggedIn,        setIsLoggedIn]        = useState(false)
   const [isLoading,         setIsLoading]         = useState(true)
@@ -231,14 +256,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     setUser(isUser(data.user) ? data.user : emptyUser)
-    setProperties(safeArray(data.properties, isProperty))
+    const nextProperties = safeArray(data.properties, isProperty)
+    const nextTenants = safeArray(data.tenants, isTenant)
+    const nextPayments = safeArray(data.payments, isPayment)
+
+    setProperties(nextProperties)
     setUnits(safeArray(data.units, isUnit))
-    setTenants(safeArray(data.tenants, isTenant))
-    setPayments(safeArray(data.payments, isPayment))
+    setTenants(nextTenants)
+    setPayments(nextPayments)
     setIssues(safeArray(data.issues, isIssue))
     setNotifications(safeArray(data.notifications, isNotification))
     setActivity(safeArray(data.activity, isActivityItem))
-    setRevenueData(safeArray(data.revenueData, isRevenueDataPoint))
+    setRevenueData(buildRevenueData(nextPayments, nextTenants, nextProperties))
   }, [])
 
   const refreshData = useCallback(async () => {
@@ -295,6 +324,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     apiPost('/api/auth/logout').catch(() => undefined)
     setIsLoggedIn(false)
+    setUser(emptyUser)
+    setProperties([])
+    setUnits([])
+    setTenants([])
+    setPayments([])
+    setIssues([])
+    setNotifications([])
+    setActivity([])
+    setRevenueData([])
   }, [])
 
   const confirmPayment = useCallback(async (id: string) => {
@@ -312,30 +350,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPayments(prev => [payment, ...prev])
   }, [])
 
+  const recomputePropertySummaries = useCallback((nextUnits: Unit[], nextTenants: Tenant[] = tenants) => {
+    setProperties(prev => prev.map(property => {
+      const propertyUnits = nextUnits.filter(unit => unit.propertyId === property.id)
+      const occupiedUnits = propertyUnits.filter(unit => unit.status === 'occupied').length
+      const monthlyRevenue = propertyUnits.reduce((sum, unit) => {
+        if (!unit.tenantId) return sum
+        const tenant = nextTenants.find(item => item.id === unit.tenantId)
+        return sum + (tenant?.rent ?? 0)
+      }, 0)
+
+      return {
+        ...property,
+        occupiedUnits,
+        monthlyRevenue,
+      }
+    }))
+  }, [tenants])
+
   const addTenant = useCallback(async (t: Omit<Tenant, 'id'>) => {
     const tenant = requireApiItem(await apiPost<Tenant>('/api/tenants', t), isTenant, 'Unable to save tenant.')
-    setTenants(prev => [tenant, ...prev])
-  }, [])
+    const nextTenants = [tenant, ...tenants]
+    const nextUnits = units.map(unit => (
+      unit.propertyId === tenant.propertyId && unit.unitName === tenant.unit
+        ? { ...unit, tenantId: tenant.id, tenantName: tenant.name, tenantEmail: tenant.email, tenantPhone: tenant.phone, status: 'occupied' as const }
+        : unit
+    ))
+    setTenants(nextTenants)
+    setUnits(nextUnits)
+    recomputePropertySummaries(nextUnits, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const updateTenant = useCallback(async (id: string, updates: Partial<Tenant>) => {
     const tenant = requireApiItem(await apiPatch<Tenant>(`/api/tenants/${id}`, updates), isTenant, 'Unable to update tenant.')
-    setTenants(prev => prev.map(t => t.id === id ? tenant : t))
-  }, [])
+    const nextTenants = tenants.map(t => t.id === id ? tenant : t)
+    setTenants(nextTenants)
+    recomputePropertySummaries(units, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const updateProperty = useCallback(async (id: string, updates: Partial<Property>) => {
     const property = requireApiItem(await apiPatch<Property>(`/api/properties/${id}`, updates), isProperty, 'Unable to update property.')
     setProperties(prev => prev.map(p => p.id === id ? property : p))
+    if (updates.name !== undefined) {
+      setTenants(prev => prev.map(tenant => tenant.propertyId === id
+        ? { ...tenant, propertyName: property.name }
+        : tenant
+      ))
+    }
   }, [])
 
   const deleteProperty = useCallback(async (id: string, password?: string) => {
     await apiDelete(`/api/properties/${id}`, password ? { password } : undefined)
-    setProperties(prev => prev.filter(p => p.id !== id))
-  }, [])
+    const removedTenantIds = new Set(tenants.filter(tenant => tenant.propertyId === id).map(tenant => tenant.id))
+    const nextTenants = tenants.filter(tenant => tenant.propertyId !== id)
+    const nextUnits = units.filter(unit => unit.propertyId !== id)
+    setProperties(prev => prev.filter(property => property.id !== id))
+    setTenants(nextTenants)
+    setUnits(nextUnits)
+    setPayments(prev => prev.filter(payment => !removedTenantIds.has(payment.tenantId)))
+    setIssues(prev => prev.filter(issue => !removedTenantIds.has(issue.tenantId)))
+    recomputePropertySummaries(nextUnits, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const deleteTenant = useCallback(async (id: string, password?: string) => {
     await apiDelete(`/api/tenants/${id}`, password ? { password } : undefined)
-    setTenants(prev => prev.filter(t => t.id !== id))
-  }, [])
+    const nextTenants = tenants.filter(tenant => tenant.id !== id)
+    const nextUnits = units.map(unit => unit.tenantId === id
+      ? { ...unit, tenantId: undefined, tenantName: undefined, tenantEmail: undefined, tenantPhone: undefined, status: 'vacant' as const }
+      : unit
+    )
+    setTenants(nextTenants)
+    setUnits(nextUnits)
+    setPayments(prev => prev.filter(payment => payment.tenantId !== id))
+    setIssues(prev => prev.filter(issue => issue.tenantId !== id))
+    recomputePropertySummaries(nextUnits, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const deletePayment = useCallback(async (id: string, password?: string) => {
     await apiDelete(`/api/payments/${id}`, password ? { password } : undefined)
@@ -360,23 +449,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const markAllNotificationsRead = useCallback(async () => {
     const nextNotifications = await apiPost<Notification[]>('/api/notifications/read-all')
     setNotifications(safeArray(nextNotifications, isNotification))
-  }, [])
-
-  const recomputePropertySummaries = useCallback((nextUnits: Unit[]) => {
-    setProperties(prev => prev.map(property => {
-      const propertyUnits = nextUnits.filter(unit => unit.propertyId === property.id)
-      const occupiedUnits = propertyUnits.filter(unit => unit.status === 'occupied').length
-      const monthlyRevenue = propertyUnits
-        .filter(unit => unit.status === 'occupied')
-        .reduce((sum, unit) => sum + unit.rentAmount, 0)
-
-      return {
-        ...property,
-        totalUnits: propertyUnits.length,
-        occupiedUnits,
-        monthlyRevenue,
-      }
-    }))
   }, [])
 
   const addUnit = useCallback(async (u: Omit<Unit, 'id' | 'tenantName' | 'tenantEmail' | 'tenantPhone'>) => {

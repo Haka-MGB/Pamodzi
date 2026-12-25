@@ -42,6 +42,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     const rememberedEmail = localStorage.getItem('pamodziRememberedEmail')
+    // Reading browser storage after hydration is intentional.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (rememberedEmail) setEmail(rememberedEmail)
   }, [])
 
@@ -113,10 +115,7 @@ export default function LoginPage() {
     }
 
     if (mode === 'reset-password') {
-      setLoading(true)
-      await new Promise(r => setTimeout(r, 700))
-      setLoading(false)
-      setNotice(`Password reset instructions are ready for ${email.trim()}. If you don't have an account, you can create one.`)
+      setNotice('Password reset is not configured yet. No email has been sent. Please contact the system administrator.')
       return
     }
 
@@ -247,7 +246,7 @@ export default function LoginPage() {
                   onChange={e => setRememberMe(e.target.checked)}
                   className="h-4 w-4 rounded border-[#D1C9B8] accent-[#2D6A4F]"
                 />
-                Keep me signed in
+                Remember email on this device
               </label>
               <button type="button" onClick={() => switchMode('reset-password')} className="text-xs font-bold text-[#2D6A4F] transition hover:text-[#1F4D38]">
                 Forgot password?

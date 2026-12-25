@@ -238,16 +238,33 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
   }
 
   const propertyUnits = units || []
-  const totalUnits = propertyUnits.length
   const occupiedUnits = propertyUnits.filter(unit => unit.tenant_id).length
-  const monthlyRevenue = propertyUnits
-    .filter(unit => unit.tenant_id)
-    .reduce((sum, unit) => sum + Number(unit.rent_amount || 0), 0)
+  const tenantIds = [...new Set(propertyUnits.map(unit => unit.tenant_id).filter((id): id is string => !!id))]
+  let rentByTenant = new Map<string, number>()
+
+  if (tenantIds.length > 0) {
+    const { data: tenantRows, error: tenantError } = await supabase
+      .from('tenants')
+      .select('id, rent')
+      .eq('owner_id', userId)
+      .in('id', tenantIds)
+
+    if (tenantError) {
+      logError(tenantError, { operation: 'recalculatePropertySummary', userId, propertyId })
+      return null
+    }
+
+    rentByTenant = new Map((tenantRows || []).map(tenant => [tenant.id, Number(tenant.rent || 0)]))
+  }
+
+  const monthlyRevenue = propertyUnits.reduce(
+    (sum, unit) => sum + (unit.tenant_id ? rentByTenant.get(unit.tenant_id) || 0 : 0),
+    0
+  )
 
   const { error } = await supabase
     .from('properties')
     .update({
-      total_units: totalUnits,
       occupied_units: occupiedUnits,
       monthly_revenue: monthlyRevenue,
       updated_at: new Date().toISOString(),
@@ -256,11 +273,33 @@ async function recalculatePropertySummary(userId: string, propertyId: string) {
     .eq('owner_id', userId)
 
   if (error) {
-    logError(error, { operation: 'recalculatePropertySummary', userId, propertyId, totalUnits, occupiedUnits, monthlyRevenue })
+    logError(error, { operation: 'recalculatePropertySummary', userId, propertyId, occupiedUnits, monthlyRevenue })
     return null
   }
 
-  return { totalUnits, occupiedUnits, monthlyRevenue }
+  return { occupiedUnits, monthlyRevenue }
+}
+
+async function ownsProperty(userId: string, propertyId: string) {
+  const supabase = await getSupabaseClient()
+  const { data, error } = await supabase
+    .from('properties')
+    .select('id')
+    .eq('id', propertyId)
+    .eq('owner_id', userId)
+    .maybeSingle()
+  return !error && !!data
+}
+
+async function getOwnedTenantPropertyId(userId: string, tenantId: string) {
+  const supabase = await getSupabaseClient()
+  const { data, error } = await supabase
+    .from('tenants')
+    .select('property_id')
+    .eq('id', tenantId)
+    .eq('owner_id', userId)
+    .maybeSingle()
+  return error ? null : data?.property_id ?? null
 }
 
 // ─── Public API ─────────────────────────────────────────────────────────
@@ -279,7 +318,7 @@ export async function initializeDatabase() {
   const { error } = await supabase.from('users').select('count', { count: 'exact', head: true })
   
   if (error && error.code !== 'PGRST116') {
-    console.error('Database connection error:', error)
+    console.error('Database connection failed.')
   }
 }
 
@@ -292,7 +331,7 @@ export async function getUserByEmail(email: string) {
     const { data, error } = await supabase
       .from('users')
       .select('*')
-      .ilike('email', email)
+      .eq('email', email.trim().toLowerCase())
       .limit(1)
       .single()
 
@@ -323,7 +362,7 @@ export async function getUserById(userId: string) {
     .single()
 
   if (error && error.code !== 'PGRST116') {
-    console.error('Error fetching user by ID:', error)
+    console.error('User lookup failed.')
   }
   return data ? publicUser(userFromDb(data)) : null
 }
@@ -348,7 +387,7 @@ export async function createAccount(input: { name: string; company: string; phon
     const existingUser = await getUserByEmail(input.email)
     if (existingUser) {
       logOperation('createAccount', 'failed', { email: input.email, reason: 'duplicate_email' })
-      return { ok: false as const, message: 'An account already exists for this email address.' }
+      return { ok: false as const, code: 'duplicate' as const, message: 'An account already exists for this email address.' }
     }
 
     const userData: Database['public']['Tables']['users']['Insert'] = {
@@ -367,10 +406,13 @@ export async function createAccount(input: { name: string; company: string; phon
 
     const { data, error } = await supabase.from('users').insert([userData]).select().single()
 
+    if (error?.code === '23505') {
+      return { ok: false as const, code: 'duplicate' as const, message: 'An account already exists for this email address.' }
+    }
     if (error || !data) {
       logError(error, { operation: 'createAccount', email: input.email })
       logOperation('createAccount', 'failed', { email: input.email })
-      return { ok: false as const, message: 'Failed to create account. Please try again.' }
+      return { ok: false as const, code: 'database' as const, message: 'Failed to create account. Please try again.' }
     }
 
     logOperation('createAccount', 'completed', { email: input.email, userId })
@@ -378,7 +420,7 @@ export async function createAccount(input: { name: string; company: string; phon
   } catch (err) {
     logError(err, { operation: 'createAccount', email: input.email })
     logOperation('createAccount', 'failed', { email: input.email })
-    return { ok: false as const, message: 'An unexpected error occurred. Please try again.' }
+    return { ok: false as const, code: 'database' as const, message: 'An unexpected error occurred. Please try again.' }
   }
 }
 
@@ -387,16 +429,7 @@ export async function getAppData(userId: string) {
   const user = await getUserById(userId)
   if (!user) return null
 
-  const [
-    { data: properties },
-    { data: units },
-    { data: tenants },
-    { data: payments },
-    { data: issues },
-    { data: notifications },
-    { data: activity },
-    { data: revenueData },
-  ] = await Promise.all([
+  const results = await Promise.all([
     supabase.from('properties').select('*').eq('owner_id', userId),
     supabase.from('units').select('*, tenants!units_tenant_id_fkey(name, email, phone)').eq('owner_id', userId),
     supabase.from('tenants').select('*').eq('owner_id', userId),
@@ -407,11 +440,31 @@ export async function getAppData(userId: string) {
     supabase.from('revenue_data').select('*').eq('owner_id', userId),
   ])
 
+  if (results.some(result => result.error)) {
+    throw new Error('Unable to load all account data.')
+  }
+
+  const [
+    { data: properties },
+    { data: units },
+    { data: tenants },
+    { data: payments },
+    { data: issues },
+    { data: notifications },
+    { data: activity },
+    { data: revenueData },
+  ] = results
+
+  const propertyNames = new Map((properties || []).map(property => [property.id, property.name]))
+
   return {
     user,
     properties: (properties || []).map(propertyFromDb),
     units: (units || []).map((row: any) => unitFromDb(row, row.tenants)),
-    tenants: (tenants || []).map(tenantFromDb),
+    tenants: (tenants || []).map(row => tenantFromDb({
+      ...row,
+      property_name: propertyNames.get(row.property_id) || row.property_name,
+    })),
     payments: (payments || []).map(paymentFromDb),
     issues: (issues || []).map(issueFromDb),
     notifications: (notifications || []).map(notificationFromDb),
@@ -488,17 +541,15 @@ export async function addProperty(userId: string, input: Omit<Property, 'id'>) {
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_PROPERTY')
     if (error) {
       logError(error, { 
         operation: 'addProperty', 
         userId, 
         input,
         errorCode: error.code,
-        errorMessage: error.message,
-        errorDetails: error.details,
-        errorHint: error.hint 
       })
-      logOperation('addProperty', 'failed', { userId, propertyName: input.name, reason: error.message })
+      logOperation('addProperty', 'failed', { userId, propertyName: input.name, reason: error.code || 'database_error' })
       return null
     }
 
@@ -511,6 +562,7 @@ export async function addProperty(userId: string, input: Omit<Property, 'id'>) {
     logOperation('addProperty', 'completed', { userId, propertyId, propertyName: input.name })
     return propertyFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addProperty', userId, input })
     logOperation('addProperty', 'failed', { userId, propertyName: input.name })
     return null
@@ -525,26 +577,33 @@ function normalizeNrc(value: string | undefined) {
   return value ? value.trim().toUpperCase() : ''
 }
 
-async function findTenantConflict(userId: string, input: { email?: string; phone?: string; nrc?: string; ignoreId?: string }) {
-  // Rare exceptions are allowed: one tenant may rent more than one unit, and a unit may
-  // host multiple tenants. The original strict uniqueness guard created false conflicts
-  // for legitimate multi-unit leases, so we intentionally disable this in-app check.
-  return null
-}
 
 export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
   logOperation('addTenant', 'started', { userId, tenantName: input.name })
   
   try {
     const supabase = await getSupabaseClient()
+    const { data: property, error: propertyError } = await supabase
+      .from('properties')
+      .select('name')
+      .eq('id', input.propertyId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (propertyError || !property) return null
+
+    const { data: selectedUnit, error: unitLookupError } = await supabase
+      .from('units')
+      .select('id, unit_name')
+      .eq('owner_id', userId)
+      .eq('property_id', input.propertyId)
+      .eq('unit_name', input.unit)
+      .single()
+
+    if (unitLookupError || !selectedUnit) return null
+
     const now = new Date().toISOString()
     const tenantId = id('t')
-
-    const conflict = await findTenantConflict(userId, { email: input.email, phone: input.phone, nrc: input.nrc })
-    if (conflict) {
-      logOperation('addTenant', 'failed', { userId, tenantName: input.name, reason: `duplicate_${conflict}` })
-      return null
-    }
 
     const tenantData: Database['public']['Tables']['tenants']['Insert'] = {
       id: tenantId,
@@ -553,7 +612,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       initials: input.initials,
       unit: input.unit,
       property_id: input.propertyId,
-      property_name: input.propertyName,
+      property_name: property.name,
       rent: input.rent,
       lease_start: input.leaseStart,
       lease_end: input.leaseEnd,
@@ -578,7 +637,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
         initials: input.initials,
         unit: input.unit,
         property_id: input.propertyId,
-        property_name: input.propertyName,
+        property_name: property.name,
         rent: input.rent,
         lease_start: input.leaseStart,
         lease_end: input.leaseEnd,
@@ -593,17 +652,15 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       .select()
       .single()
     
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_TENANT')
     if (error) {
       logError(error, { 
         operation: 'addTenant', 
         userId, 
         input,
         errorCode: error.code,
-        errorMessage: error.message,
-        errorDetails: error.details,
-        errorHint: error.hint 
       })
-      logOperation('addTenant', 'failed', { userId, tenantName: input.name, reason: error.message })
+      logOperation('addTenant', 'failed', { userId, tenantName: input.name, reason: error.code || 'database_error' })
       return null
     }
 
@@ -613,32 +670,30 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       return null
     }
     
-    const { data: unitsData } = await supabase
+    const { data: assignedUnit, error: unitError } = await supabase
       .from('units')
-      .select('id')
+      .update({
+        status: 'occupied',
+        tenant_id: tenantId,
+        updated_at: now
+      })
+      .eq('id', selectedUnit.id)
       .eq('owner_id', userId)
-      .eq('property_id', input.propertyId)
-      .eq('unit_name', input.unit)
-      .single()
-    
-    if (unitsData?.id) {
-      const { error: unitError } = await supabase
-        .from('units')
-        .update({ 
-          status: 'occupied',
-          tenant_id: tenantId,
-          updated_at: now
-        })
-        .eq('id', unitsData.id)
-      
-      if (unitError) {
-        console.error('[WARN] Failed to update unit status:', unitError)
-      }
+      .select('id')
+      .maybeSingle()
+
+    if (unitError || !assignedUnit) {
+      logError(unitError, { operation: 'addTenant', userId, tenantId, unitId: selectedUnit.id })
+      await supabase.from('tenants').delete().eq('id', tenantId).eq('owner_id', userId)
+      return null
     }
+
+    await recalculatePropertySummary(userId, input.propertyId)
     
     logOperation('addTenant', 'completed', { userId, tenantId, tenantName: input.name })
     return tenantFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addTenant', userId, input })
     logOperation('addTenant', 'failed', { userId, tenantName: input.name })
     return null
@@ -681,6 +736,14 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
     }
 
     const supabase = await getSupabaseClient()
+    const { data: tenant, error: tenantError } = await supabase
+      .from('tenants')
+      .select('name, unit, rent')
+      .eq('id', input.tenantId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (tenantError || !tenant) return null
     const now = new Date().toISOString()
     const paymentId = id('pay')
 
@@ -689,9 +752,9 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
       id: paymentId,
       owner_id: userId,
       tenant_id: input.tenantId,
-      tenant: input.tenant,
-      unit: input.unit,
-      amount: input.amount,
+      tenant: tenant.name,
+      unit: tenant.unit,
+      amount: Number(tenant.rent),
       method: input.method,
       ref: input.ref,
       status: input.status,
@@ -707,9 +770,10 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_PAYMENT')
     if (error) {
       logError(error, { operation: 'addPayment', userId, input })
-      logOperation('addPayment', 'failed', { userId, tenantId: input.tenantId, reason: error.message })
+      logOperation('addPayment', 'failed', { userId, tenantId: input.tenantId, reason: error.code || 'database_error' })
       return null
     }
 
@@ -722,6 +786,7 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
     logOperation('addPayment', 'completed', { userId, paymentId, tenantId: input.tenantId })
     return paymentFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addPayment', userId, input })
     logOperation('addPayment', 'failed', { userId, tenantId: input.tenantId })
     return null
@@ -734,14 +799,14 @@ export async function confirmPayment(userId: string, paymentId: string) {
 
   const { data, error } = await supabase
     .from('payments')
-    .update({ status: 'paid', date: 'Today', updated_at: now })
+    .update({ status: 'paid', updated_at: now })
     .eq('id', paymentId)
     .eq('owner_id', userId)
     .select()
     .single()
 
   if (error || !data) {
-    console.error('Error confirming payment:', error)
+    console.error('Payment confirmation failed.')
     return null
   }
   return paymentFromDb(data)
@@ -751,13 +816,22 @@ export async function updateProperty(userId: string, propertyId: string, updates
   const supabase = await getSupabaseClient()
   const now = new Date().toISOString()
 
+  if (updates.totalUnits !== undefined) {
+    const { count, error: countError } = await supabase
+      .from('units')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', userId)
+      .eq('property_id', propertyId)
+
+    if (countError) return null
+    if ((count || 0) > updates.totalUnits) throw new Error('PAMODZI_PROPERTY_CAPACITY_TOO_LOW')
+  }
+
   const dbUpdates: Database['public']['Tables']['properties']['Update'] = { updated_at: now }
   if (updates.name !== undefined) dbUpdates.name = updates.name
   if (updates.location !== undefined) dbUpdates.location = updates.location
   if (updates.type !== undefined) dbUpdates.type = updates.type
   if (updates.totalUnits !== undefined) dbUpdates.total_units = updates.totalUnits
-  if (updates.occupiedUnits !== undefined) dbUpdates.occupied_units = updates.occupiedUnits
-  if (updates.monthlyRevenue !== undefined) dbUpdates.monthly_revenue = updates.monthlyRevenue
 
   const { data, error } = await supabase
     .from('properties')
@@ -767,8 +841,10 @@ export async function updateProperty(userId: string, propertyId: string, updates
     .select()
     .single()
 
+  if (error?.code === '23514') throw new Error('PAMODZI_PROPERTY_CAPACITY_TOO_LOW')
+  if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_PROPERTY')
   if (error || !data) {
-    console.error('Error updating property:', error)
+    console.error('Property update failed.')
     return null
   }
   return propertyFromDb(data)
@@ -786,7 +862,7 @@ export async function deleteProperty(userId: string, propertyId: string) {
     .single()
 
   if (error || !data) {
-    console.error('Error deleting property:', error)
+    console.error('Property deletion failed.')
     return null
   }
   return propertyFromDb(data)
@@ -830,15 +906,23 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
     }
 
     const supabase = await getSupabaseClient()
+    const { data: tenant, error: tenantError } = await supabase
+      .from('tenants')
+      .select('name, unit')
+      .eq('id', input.tenantId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (tenantError || !tenant) return null
     const now = new Date().toISOString()
     const issueId = id('i')
 
     const issueData: Database['public']['Tables']['issues']['Insert'] = {
       id: issueId,
       owner_id: userId,
-      tenant: input.tenant,
+      tenant: tenant.name,
       tenant_id: input.tenantId,
-      unit: input.unit,
+      unit: tenant.unit,
       title: input.title,
       description: input.description,
       category: input.category,
@@ -857,9 +941,10 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_ISSUE')
     if (error) {
       logError(error, { operation: 'addIssue', userId, input })
-      logOperation('addIssue', 'failed', { userId, title: input.title, reason: error.message })
+      logOperation('addIssue', 'failed', { userId, title: input.title, reason: error.code || 'database_error' })
       return null
     }
 
@@ -872,6 +957,7 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
     logOperation('addIssue', 'completed', { userId, issueId, title: input.title })
     return issueFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addIssue', userId, input })
     logOperation('addIssue', 'failed', { userId, title: input.title })
     return null
@@ -891,7 +977,7 @@ export async function getIssueById(userId: string, issueId: string) {
 
   if (error || !data) {
     if (error && error.code !== 'PGRST116') {
-      console.error('Error fetching issue by ID:', error)
+      console.error('Issue lookup failed.')
     }
     return null
   }
@@ -925,7 +1011,7 @@ export async function updateIssue(userId: string, issueId: string, updates: Part
     .single()
 
   if (error || !data) {
-    console.error('Error updating issue:', error)
+    console.error('Issue update failed.')
     return null
   }
   return issueFromDb(data)
@@ -933,21 +1019,21 @@ export async function updateIssue(userId: string, issueId: string, updates: Part
 
 export async function updateTenant(userId: string, tenantId: string, updates: Partial<Tenant>) {
   const supabase = await getSupabaseClient()
+  if (updates.propertyId !== undefined && !await ownsProperty(userId, updates.propertyId)) return null
   const now = new Date().toISOString()
 
-  const candidateEmail = updates.email ?? undefined
-  const candidatePhone = updates.phone ?? undefined
-  const candidateNrc = updates.nrc ?? undefined
+  if (updates.leaseStart !== undefined || updates.leaseEnd !== undefined) {
+    const { data: currentLease, error: leaseError } = await supabase
+      .from('tenants')
+      .select('lease_start, lease_end')
+      .eq('id', tenantId)
+      .eq('owner_id', userId)
+      .single()
 
-  const conflict = await findTenantConflict(userId, {
-    email: candidateEmail,
-    phone: candidatePhone,
-    nrc: candidateNrc,
-    ignoreId: tenantId,
-  })
-
-  if (conflict) {
-    return null
+    if (leaseError || !currentLease) return null
+    const nextStart = updates.leaseStart ?? currentLease.lease_start ?? ''
+    const nextEnd = updates.leaseEnd ?? currentLease.lease_end ?? ''
+    if (nextStart && nextEnd && nextEnd < nextStart) return null
   }
 
   const dbUpdates: Database['public']['Tables']['tenants']['Update'] = { updated_at: now }
@@ -973,27 +1059,47 @@ export async function updateTenant(userId: string, tenantId: string, updates: Pa
     .select()
     .single()
 
+  if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_TENANT')
   if (error || !data) {
-    console.error('Error updating tenant:', error)
+    console.error('Tenant update failed.')
     return null
   }
-  return tenantFromDb(data)
+  await recalculatePropertySummary(userId, data.property_id)
+  const { data: property } = await supabase
+    .from('properties')
+    .select('name')
+    .eq('id', data.property_id)
+    .eq('owner_id', userId)
+    .maybeSingle()
+  return tenantFromDb({ ...data, property_name: property?.name || data.property_name })
 }
 
 export async function deleteTenant(userId: string, tenantId: string) {
   logOperation('deleteTenant', 'started', { userId, tenantId })
-  
+
   try {
     const supabase = await getSupabaseClient()
-    const now = new Date().toISOString()
 
-    // Get tenant data before deleting to find associated unit
-    const { data: tenantData } = await supabase
+    const { data: tenantData, error: tenantLookupError } = await supabase
       .from('tenants')
-      .select('property_id, unit')
+      .select('property_id')
       .eq('id', tenantId)
       .eq('owner_id', userId)
       .single()
+
+    if (tenantLookupError || !tenantData) return null
+
+    // Capture the actual relationship before the tenant FK is set to NULL.
+    const { data: linkedUnits, error: unitsLookupError } = await supabase
+      .from('units')
+      .select('id')
+      .eq('owner_id', userId)
+      .eq('tenant_id', tenantId)
+
+    if (unitsLookupError) {
+      logError(unitsLookupError, { operation: 'deleteTenant', userId, tenantId })
+      return null
+    }
 
     const { data, error } = await supabase
       .from('tenants')
@@ -1008,33 +1114,21 @@ export async function deleteTenant(userId: string, tenantId: string) {
       logOperation('deleteTenant', 'failed', { userId, tenantId })
       return null
     }
-    
-    if (tenantData?.property_id && tenantData?.unit) {
-      const { data: unitsData } = await supabase
+
+    const linkedUnitIds = (linkedUnits || []).map(unit => unit.id)
+    if (linkedUnitIds.length > 0) {
+      const { error: unitError } = await supabase
         .from('units')
-        .select('id, status')
+        .update({ status: 'vacant', tenant_id: null, updated_at: new Date().toISOString() })
         .eq('owner_id', userId)
-        .eq('property_id', tenantData.property_id)
-        .eq('unit_name', tenantData.unit)
-        .single()
-      
-      if (unitsData?.id) {
-        const nextStatus = unitsData.status === 'maintenance' ? 'maintenance' : 'vacant'
-        const { error: unitError } = await supabase
-          .from('units')
-          .update({ 
-            status: nextStatus,
-            tenant_id: null,
-            updated_at: now
-          })
-          .eq('id', unitsData.id)
-        
-        if (unitError) {
-          console.error('[WARN] Failed to reset unit status:', unitError)
-        }
+        .in('id', linkedUnitIds)
+
+      if (unitError) {
+        logError(unitError, { operation: 'deleteTenant', userId, tenantId, operationStep: 'reset_units' })
       }
     }
-    
+
+    await recalculatePropertySummary(userId, tenantData.property_id)
     logOperation('deleteTenant', 'completed', { userId, tenantId })
     return tenantFromDb(data)
   } catch (err) {
@@ -1056,7 +1150,7 @@ export async function deletePayment(userId: string, paymentId: string) {
     .single()
 
   if (error || !data) {
-    console.error('Error deleting payment:', error)
+    console.error('Payment deletion failed.')
     return null
   }
   return paymentFromDb(data)
@@ -1087,7 +1181,7 @@ export async function markNotificationRead(userId: string, notificationId: strin
     .single()
 
   if (error || !data) {
-    console.error('Error marking notification as read:', error)
+    console.error('Notification update failed.')
     return null
   }
   return notificationFromDb(data)
@@ -1104,7 +1198,7 @@ export async function markAllNotificationsRead(userId: string) {
     .select()
 
   if (error) {
-    console.error('Error marking all notifications as read:', error)
+    console.error('Bulk notification update failed.')
     return []
   }
   return (data || []).map(notificationFromDb)
@@ -1148,6 +1242,32 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
     }
 
     const supabase = await getSupabaseClient()
+    if (!await ownsProperty(userId, input.propertyId)) return null
+
+    const { data: property, error: propertyError } = await supabase
+      .from('properties')
+      .select('total_units')
+      .eq('id', input.propertyId)
+      .eq('owner_id', userId)
+      .single()
+
+    if (propertyError || !property) return null
+
+    const { count: unitCount, error: unitCountError } = await supabase
+      .from('units')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_id', userId)
+      .eq('property_id', input.propertyId)
+
+    if (unitCountError) return null
+    if (property.total_units > 0 && (unitCount || 0) >= property.total_units) {
+      throw new Error('PAMODZI_PROPERTY_CAPACITY_REACHED')
+    }
+
+    if (input.tenantId) {
+      const tenantPropertyId = await getOwnedTenantPropertyId(userId, input.tenantId)
+      if (tenantPropertyId !== input.propertyId) return null
+    }
     const now = new Date().toISOString()
     const unitId = id('unit')
 
@@ -1171,9 +1291,11 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_UNIT')
+    if (error?.code === '23514') throw new Error('PAMODZI_PROPERTY_CAPACITY_REACHED')
     if (error) {
       logError(error, { operation: 'addUnit', userId, input })
-      logOperation('addUnit', 'failed', { userId, unitName: input.unitName, reason: error.message })
+      logOperation('addUnit', 'failed', { userId, unitName: input.unitName, reason: error.code || 'database_error' })
       return null
     }
 
@@ -1187,20 +1309,21 @@ export async function addUnit(userId: string, input: Omit<Unit, 'id' | 'tenantNa
     logOperation('addUnit', 'completed', { userId, unitId, unitName: input.unitName })
     return unitFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addUnit', userId, input })
     logOperation('addUnit', 'failed', { userId, unitName: input.unitName })
     return null
   }
 }
 
-export async function updateUnit(userId: string, unitId: string, updates: Partial<Unit>) {
+export async function updateUnit(userId: string, unitId: string, updates: Omit<Partial<Unit>, 'tenantId' | 'unitNumber' | 'notes'> & { tenantId?: string | null; unitNumber?: string | null; notes?: string | null }) {
   logOperation('updateUnit', 'started', { userId, unitId })
 
   try {
     const supabase = await getSupabaseClient()
     const existingResult = await supabase
       .from('units')
-      .select('property_id, status, tenant_id')
+      .select('property_id, status, tenant_id, unit_name')
       .eq('id', unitId)
       .eq('owner_id', userId)
       .single()
@@ -1211,7 +1334,17 @@ export async function updateUnit(userId: string, unitId: string, updates: Partia
       return null
     }
 
+    if (updates.unitName !== undefined &&
+        existingResult.data.tenant_id &&
+        updates.unitName !== existingResult.data.unit_name) {
+      throw new Error('PAMODZI_OCCUPIED_UNIT_RENAME')
+    }
+
     const nextTenantId = updates.tenantId !== undefined ? updates.tenantId ?? null : existingResult.data.tenant_id ?? null
+    if (nextTenantId) {
+      const tenantPropertyId = await getOwnedTenantPropertyId(userId, nextTenantId)
+      if (tenantPropertyId !== existingResult.data.property_id) return null
+    }
     const requestedStatus = updates.status ?? existingResult.data.status
     const derivedStatus = nextTenantId ? 'occupied' : requestedStatus === 'maintenance' ? 'maintenance' : 'vacant'
 
@@ -1236,6 +1369,7 @@ export async function updateUnit(userId: string, unitId: string, updates: Partia
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_UNIT')
     if (error || !data) {
       logError(error, { operation: 'updateUnit', userId, unitId, updates })
       logOperation('updateUnit', 'failed', { userId, unitId })
@@ -1246,6 +1380,7 @@ export async function updateUnit(userId: string, unitId: string, updates: Partia
     logOperation('updateUnit', 'completed', { userId, unitId })
     return unitFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'updateUnit', userId, unitId })
     return null
   }
@@ -1256,27 +1391,43 @@ export async function deleteUnit(userId: string, unitId: string) {
 
   try {
     const supabase = await getSupabaseClient()
+    const existing = await supabase
+      .from('units')
+      .select('id, property_id, unit_name, unit_number, rent_amount, status, tenant_id, notes')
+      .eq('id', unitId)
+      .eq('owner_id', userId)
+      .maybeSingle()
+
+    if (existing.error || !existing.data) {
+      logError(existing.error, { operation: 'deleteUnit', userId, unitId })
+      return { ok: false as const, reason: 'not_found' as const }
+    }
+
+    if (existing.data.tenant_id) {
+      return { ok: false as const, reason: 'occupied' as const }
+    }
 
     const { data, error } = await supabase
       .from('units')
       .delete()
       .eq('id', unitId)
       .eq('owner_id', userId)
+      .is('tenant_id', null)
       .select('id, property_id, unit_name, unit_number, rent_amount, status, tenant_id, notes')
-      .single()
+      .maybeSingle()
 
     if (error || !data) {
       logError(error, { operation: 'deleteUnit', userId, unitId })
       logOperation('deleteUnit', 'failed', { userId, unitId })
-      return null
+      return { ok: false as const, reason: 'not_found' as const }
     }
 
     await recalculatePropertySummary(userId, data.property_id)
     logOperation('deleteUnit', 'completed', { userId, unitId })
-    return unitFromDb(data as any)
+    return { ok: true as const, unit: unitFromDb(data as any) }
   } catch (err) {
     logError(err, { operation: 'deleteUnit', userId, unitId })
-    return null
+    return { ok: false as const, reason: 'not_found' as const }
   }
 }
 

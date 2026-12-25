@@ -9,13 +9,17 @@ import { parseRegisterInput } from '@/lib/server/validation'
 
 export async function POST(request: NextRequest) {
   if (!requireSameOrigin(request)) return fail('Invalid request origin.', 403)
-  if (!rateLimit('register:global', 4, 60_000)) return fail('Too many account attempts. Try again shortly.', 429)
+  // x-real-ip is supplied by the hosting proxy; avoid a single global bucket
+  // that lets one client temporarily block every user from registering.
+  const clientKey = request.headers.get('x-real-ip') || 'unknown-client'
+  if (!rateLimit(`register:${clientKey}`, 4, 60_000)) return fail('Too many account attempts. Try again shortly.', 429)
 
   const input = parseRegisterInput(await readJson(request))
   if (!input) return fail('Check your account details. Passwords must be at least 8 characters.')
 
   const result = await createAccount(input)
-  if (!result.ok || !result.user) return fail(result.message, 409)
+  if (!result.ok) return fail(result.message, result.code === 'duplicate' ? 409 : 500)
+  if (!result.user) return fail('Unable to create account.', 500)
   const user = result.user
 
   const cookieStore = await cookies()

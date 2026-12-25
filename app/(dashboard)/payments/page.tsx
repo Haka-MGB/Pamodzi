@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/context/AppContext'
-import { downloadExcelFile, downloadPdfFile, downloadTextFile, fmtK } from '@/lib/utils'
+import { downloadExcelFile, downloadPdfFile, downloadTextFile, fmtK, localDateInputValue } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import StatCard from '@/components/ui/StatCard'
@@ -22,7 +22,7 @@ export default function PaymentsPage() {
   // Get current month and year for default period
   const now = new Date()
   const currentMonth = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-  const currentDate = now.toISOString().split('T')[0] // YYYY-MM-DD format
+  const currentDate = localDateInputValue(now)
   
   const [form, setForm] = useState({ 
     tenantId: '', 
@@ -62,10 +62,7 @@ export default function PaymentsPage() {
 
     return matches.slice(0, 8)
   }, [tenantQuery, tenants])
-
-  useEffect(() => {
-    setActiveTenantIndex(0)
-  }, [tenantQuery, filteredTenants.length])
+  const selectedTenantIndex = filteredTenants.length > 0 ? activeTenantIndex % filteredTenants.length : 0
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -173,9 +170,9 @@ export default function PaymentsPage() {
       }
     }
 
-    if (e.key === 'Enter' && tenantPickerOpen && filteredTenants[activeTenantIndex]) {
+    if (e.key === 'Enter' && tenantPickerOpen && filteredTenants[selectedTenantIndex]) {
       e.preventDefault()
-      selectTenant(filteredTenants[activeTenantIndex])
+      selectTenant(filteredTenants[selectedTenantIndex])
     }
   }
 
@@ -293,7 +290,7 @@ export default function PaymentsPage() {
                       {p.status === 'pending' ? (
                         <button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button>
                       ) : p.status === 'overdue' ? (
-                        <button className="btn btn-sm" onClick={() => showToast('info', `Reminder sent to ${p.tenant}`)}>Remind</button>
+                        <button className="btn btn-sm" disabled title="Reminder delivery is not configured">Reminder unavailable</button>
                       ) : (
                         <button className="btn btn-sm" onClick={() => downloadReceipt(p.id)}>Receipt</button>
                       )}
@@ -319,7 +316,7 @@ export default function PaymentsPage() {
             <p className="text-lg font-bold">{confirmingPayment.tenant}</p>
             <p className="text-2xl font-extrabold mt-1 mb-1" style={{ color: 'var(--accent-primary)' }}>{fmtK(confirmingPayment.amount)}</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{confirmingPayment.unit} · {confirmingPayment.method} · {confirmingPayment.ref}</p>
-            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>A receipt will be logged and the tenant notified.</p>
+            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Confirming changes this payment&apos;s status to paid. No message is sent to the tenant.</p>
           </div>
         )}
       </Modal>
@@ -404,7 +401,7 @@ export default function PaymentsPage() {
                           role="option"
                           aria-selected={form.tenantId === tenant.id}
                           className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors"
-                          style={{ background: index === activeTenantIndex ? 'var(--bg-page)' : 'transparent' }}
+                          style={{ background: index === selectedTenantIndex ? 'var(--bg-page)' : 'transparent' }}
                           onMouseEnter={() => setActiveTenantIndex(index)}
                           onMouseDown={e => e.preventDefault()}
                           onClick={() => selectTenant(tenant)}

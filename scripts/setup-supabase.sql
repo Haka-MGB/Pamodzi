@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS public.properties (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_properties_unique_record
-  ON public.properties(owner_id, lower(name), lower(location), lower(type));
+  ON public.properties(owner_id, lower(btrim(name)), lower(btrim(location)), lower(btrim(type)));
 
 CREATE TABLE IF NOT EXISTS public.tenants (
   id TEXT PRIMARY KEY,
@@ -52,9 +52,12 @@ CREATE TABLE IF NOT EXISTS public.tenants (
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_owner_email_unique ON public.tenants(owner_id, lower(email));
-CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_owner_phone_unique ON public.tenants(owner_id, phone);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_owner_nrc_unique ON public.tenants(owner_id, nrc);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_owner_email_unique
+  ON public.tenants(owner_id, lower(btrim(email))) WHERE btrim(email) <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_owner_phone_unique
+  ON public.tenants(owner_id, regexp_replace(btrim(phone), '[[:space:]()-]', '', 'g')) WHERE btrim(phone) <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_owner_nrc_unique
+  ON public.tenants(owner_id, upper(btrim(nrc))) WHERE btrim(nrc) <> '';
 
 CREATE TABLE IF NOT EXISTS public.units (
   id TEXT PRIMARY KEY,
@@ -74,6 +77,9 @@ CREATE TABLE IF NOT EXISTS public.units (
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_units_owner_property_unit_name_unique
+  ON public.units(owner_id, property_id, lower(btrim(unit_name)));
+
 CREATE TABLE IF NOT EXISTS public.payments (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -91,7 +97,7 @@ CREATE TABLE IF NOT EXISTS public.payments (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_unique_record
-  ON public.payments(owner_id, tenant_id, lower(ref), amount, date, lower(period), lower(method));
+  ON public.payments(owner_id, tenant_id, lower(btrim(ref)), amount, date, lower(btrim(period)), lower(btrim(method)));
 
 CREATE TABLE IF NOT EXISTS public.issues (
   id TEXT PRIMARY KEY,
@@ -112,7 +118,7 @@ CREATE TABLE IF NOT EXISTS public.issues (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_issues_unique_record
-  ON public.issues(owner_id, tenant_id, lower(title), lower(description), lower(unit), lower(category), date);
+  ON public.issues(owner_id, tenant_id, lower(btrim(title)), lower(btrim(description)), lower(btrim(unit)), lower(btrim(category)), date);
 
 CREATE TABLE IF NOT EXISTS public.notifications (
   id TEXT PRIMARY KEY,
@@ -167,3 +173,79 @@ CREATE INDEX IF NOT EXISTS idx_revenue_data_owner_id ON public.revenue_data(owne
 
 -- No demo account seed. Users are created through the app registration flow.
 -- This keeps the database clean and production-safe.
+
+
+-- Keep configured property capacity separate from the number of units created.
+-- Capacity is enforced in PostgreSQL so concurrent requests cannot exceed it.
+CREATE OR REPLACE FUNCTION public.enforce_pamodzi_unit_capacity_on_insert()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  property_capacity INTEGER;
+  existing_units INTEGER;
+BEGIN
+  SELECT total_units
+    INTO property_capacity
+    FROM public.properties
+   WHERE id = NEW.property_id
+     AND owner_id = NEW.owner_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Property does not belong to this account.'
+      USING ERRCODE = '23503';
+  END IF;
+
+  IF property_capacity > 0 THEN
+    SELECT COUNT(*)
+      INTO existing_units
+      FROM public.units
+     WHERE owner_id = NEW.owner_id
+       AND property_id = NEW.property_id;
+
+    IF existing_units >= property_capacity THEN
+      RAISE EXCEPTION 'Configured property unit capacity has been reached.'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_pamodzi_unit_capacity_insert ON public.units;
+CREATE TRIGGER trg_pamodzi_unit_capacity_insert
+  BEFORE INSERT ON public.units
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_pamodzi_unit_capacity_on_insert();
+
+CREATE OR REPLACE FUNCTION public.enforce_pamodzi_property_capacity_update()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  existing_units INTEGER;
+BEGIN
+  IF NEW.total_units IS DISTINCT FROM OLD.total_units AND NEW.total_units > 0 THEN
+    SELECT COUNT(*)
+      INTO existing_units
+      FROM public.units
+     WHERE owner_id = NEW.owner_id
+       AND property_id = NEW.id;
+
+    IF NEW.total_units < existing_units THEN
+      RAISE EXCEPTION 'Configured capacity cannot be lower than the number of existing units.'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_pamodzi_property_capacity_update ON public.properties;
+CREATE TRIGGER trg_pamodzi_property_capacity_update
+  BEFORE UPDATE OF total_units ON public.properties
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_pamodzi_property_capacity_update();

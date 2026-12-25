@@ -1,5 +1,4 @@
 'use client'
-import { useRef, useState } from 'react'
 import { useApp } from '@/context/AppContext'
 import { User, Shield, Bell, Settings2, Camera } from 'lucide-react'
 
@@ -15,26 +14,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 }
 
 export default function SettingsPage() {
-  const { user, darkMode, toggleDark, showToast } = useApp()
-  const [notifs, setNotifs] = useState({ email: true, sms: true, maintenance: true, lease: true, digest: false })
-  const [photoName, setPhotoName] = useState('')
-  const photoInputRef = useRef<HTMLInputElement>(null)
-
-  function handleSaveSettings() {
-    if (!window.confirm('Save these settings changes?')) return
-    showToast('success','Settings saved successfully.')
-  }
-
-  function handleUpdatePassword() {
-    if (!window.confirm('Save this password change?')) return
-    showToast('success','Password updated.')
-  }
-
-  function handleTogglePreference(key: keyof typeof notifs) {
-    if (!window.confirm('Save this notification preference change?')) return
-    setNotifs(n => ({ ...n, [key]: !n[key] }))
-    showToast('info','Preference saved.')
-  }
+  const { user, darkMode, toggleDark } = useApp()
 
   function handleToggleDarkMode() {
     if (!window.confirm('Save this theme preference change?')) return
@@ -48,7 +28,7 @@ export default function SettingsPage() {
           <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>Settings</h1>
           <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>Account, notifications & system preferences</p>
         </div>
-        <button className="btn-primary btn" onClick={handleSaveSettings}> Save changes</button>
+        <button className="btn-primary btn" disabled title="Profile settings are not connected yet"> Save changes</button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -61,7 +41,7 @@ export default function SettingsPage() {
                 <div className="w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-bold flex-shrink-0 relative"
                      style={{ background: 'var(--accent-primary)' }}>
                   {user.initials}
-                  <button onClick={() => showToast('info','Photo upload coming in live version.')}
+                  <button disabled title="Photo upload is not configured"
                     className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center text-white"
                     style={{ background: 'var(--accent-primary)', border: '2px solid var(--bg-surface)' }}>
                     <Camera size={10} />
@@ -81,7 +61,7 @@ export default function SettingsPage() {
                 ].map(([label, type, val]) => (
                   <div key={label} className="field">
                     <label className="field-label">{label}</label>
-                    <input type={type} defaultValue={val} className="field-input" />
+                    <input type={type} defaultValue={val} className="field-input" disabled />
                   </div>
                 ))}
               </div>
@@ -95,10 +75,10 @@ export default function SettingsPage() {
               {['Current password','New password','Confirm new password'].map(label => (
                 <div key={label} className="field">
                   <label className="field-label">{label}</label>
-                  <input type="password" placeholder="••••••••" className="field-input" />
+                  <input type="password" placeholder="••••••••" className="field-input" disabled />
                 </div>
               ))}
-              <button className="btn" onClick={handleUpdatePassword}>Update password</button>
+              <button className="btn" disabled title="Password changes are not configured">Update password</button>
             </div>
           </div>
         </div>
@@ -108,21 +88,9 @@ export default function SettingsPage() {
           <div className="panel mb-5">
             <div className="panel-header"><Bell size={14} style={{ color: 'var(--accent-primary)' }} /><span className="panel-title">Notifications</span></div>
             <div className="p-3 sm:p-5">
-              {[
-                { key:'email',       label:'Email alerts for overdue rent',     sub:'Receive email when rent is overdue' },
-                { key:'sms',         label:'SMS alerts via mobile money',        sub:'Get notified of payments received' },
-                { key:'maintenance', label:'Maintenance request alerts',         sub:'New maintenance tickets by email' },
-                { key:'lease',       label:'Lease expiry reminders',             sub:'30-day advance warning emails' },
-                { key:'digest',      label:'Monthly statement digest',           sub:'PDF summary at month end' },
-              ].map(({ key, label, sub }) => (
-                <div key={key} className="flex items-center justify-between py-3.5" style={{ borderBottom: '1px solid var(--border-light)' }}>
-                  <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>{label}</p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{sub}</p>
-                  </div>
-                  <Toggle checked={notifs[key as keyof typeof notifs]} onChange={() => handleTogglePreference(key as keyof typeof notifs)} />
-                </div>
-              ))}
+              <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+                Email and SMS delivery, notification preferences, and monthly digests are not connected yet.
+              </p>
             </div>
           </div>
 
@@ -144,7 +112,7 @@ export default function SettingsPage() {
               ].map(({ label, opts }) => (
                 <div key={label} className="field">
                   <label className="field-label">{label}</label>
-                  <select className="field-select">{opts.map(o=><option key={o}>{o}</option>)}</select>
+                  <select className="field-select" disabled>{opts.map(o=><option key={o}>{o}</option>)}</select>
                 </div>
               ))}
             </div>
