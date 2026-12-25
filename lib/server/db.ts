@@ -1065,7 +1065,13 @@ export async function updateTenant(userId: string, tenantId: string, updates: Pa
     return null
   }
   await recalculatePropertySummary(userId, data.property_id)
-  return tenantFromDb(data)
+  const { data: property } = await supabase
+    .from('properties')
+    .select('name')
+    .eq('id', data.property_id)
+    .eq('owner_id', userId)
+    .maybeSingle()
+  return tenantFromDb({ ...data, property_name: property?.name || data.property_name })
 }
 
 export async function deleteTenant(userId: string, tenantId: string) {
