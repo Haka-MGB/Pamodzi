@@ -70,7 +70,7 @@ export default function TenantsPage() {
   async function handleUpdateTenant(id: string) {
     if (!window.confirm(`Save changes for ${editForm.name}?`)) return
     try {
-      await updateTenant(id, { name: editForm.name.trim(), unit: editForm.unit.trim(), rent: Number(editForm.rent), email: editForm.email.trim(), phone: editForm.phone.trim(), nrc: editForm.nrc.trim().toUpperCase(), sex: editForm.sex, leaseEnd: editForm.leaseEnd || new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0] })
+      await updateTenant(id, { name: editForm.name.trim(), rent: Number(editForm.rent), email: editForm.email.trim(), phone: editForm.phone.trim(), nrc: editForm.nrc.trim().toUpperCase(), sex: editForm.sex, leaseEnd: editForm.leaseEnd || new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0] })
       showToast('success', `${editForm.name} updated.`)
       setEditOpen(false)
       setSelected(null)
@@ -179,7 +179,7 @@ export default function TenantsPage() {
           footer={<><button className="btn" onClick={() => setEditOpen(false)}>Cancel</button><button className="btn-primary btn" onClick={() => { if (selected) handleUpdateTenant(selected) }}>Save changes</button></>}>
           <div className="grid grid-cols-2 gap-4">
             <div className="field col-span-2"><label className="field-label">Full name *</label><input className="field-input" value={editForm.name} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} /></div>
-            <div className="field"><label className="field-label">Unit *</label><input className="field-input" value={editForm.unit} onChange={e => setEditForm(f => ({ ...f, unit: e.target.value }))} /></div>
+            <div className="field"><label className="field-label">Assigned unit</label><input className="field-input" value={editForm.unit} readOnly disabled /><p className="text-[10px] mt-1" style={{ color: 'var(--text-muted)' }}>Unit reassignment is not available here to protect the tenant-unit link.</p></div>
             <div className="field"><label className="field-label">Monthly rent (ZMW) *</label><input type="number" className="field-input" value={editForm.rent} onChange={e => setEditForm(f => ({ ...f, rent: e.target.value }))} /></div>
             <div className="field"><label className="field-label">Phone</label><input className="field-input" value={editForm.phone} onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))} /></div>
             <div className="field"><label className="field-label">Sex</label><select className="field-select" value={editForm.sex} onChange={e => setEditForm(f => ({ ...f, sex: e.target.value as 'male' | 'female' }))}><option value="male">Male</option><option value="female">Female</option></select></div>
