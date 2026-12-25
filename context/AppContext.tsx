@@ -314,13 +314,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addTenant = useCallback(async (t: Omit<Tenant, 'id'>) => {
     const tenant = requireApiItem(await apiPost<Tenant>('/api/tenants', t), isTenant, 'Unable to save tenant.')
-    setTenants(prev => [tenant, ...prev])
-  }, [])
+    const nextTenants = [tenant, ...tenants]
+    const nextUnits = units.map(unit => (
+      unit.propertyId === tenant.propertyId && unit.unitName === tenant.unit
+        ? { ...unit, tenantId: tenant.id, tenantName: tenant.name, tenantEmail: tenant.email, tenantPhone: tenant.phone, status: 'occupied' as const }
+        : unit
+    ))
+    setTenants(nextTenants)
+    setUnits(nextUnits)
+    recomputePropertySummaries(nextUnits, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const updateTenant = useCallback(async (id: string, updates: Partial<Tenant>) => {
     const tenant = requireApiItem(await apiPatch<Tenant>(`/api/tenants/${id}`, updates), isTenant, 'Unable to update tenant.')
-    setTenants(prev => prev.map(t => t.id === id ? tenant : t))
-  }, [])
+    const nextTenants = tenants.map(t => t.id === id ? tenant : t)
+    setTenants(nextTenants)
+    recomputePropertySummaries(units, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const updateProperty = useCallback(async (id: string, updates: Partial<Property>) => {
     const property = requireApiItem(await apiPatch<Property>(`/api/properties/${id}`, updates), isProperty, 'Unable to update property.')
@@ -329,13 +339,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteProperty = useCallback(async (id: string, password?: string) => {
     await apiDelete(`/api/properties/${id}`, password ? { password } : undefined)
-    setProperties(prev => prev.filter(p => p.id !== id))
-  }, [])
+    const removedTenantIds = new Set(tenants.filter(tenant => tenant.propertyId === id).map(tenant => tenant.id))
+    const nextTenants = tenants.filter(tenant => tenant.propertyId !== id)
+    const nextUnits = units.filter(unit => unit.propertyId !== id)
+    setProperties(prev => prev.filter(property => property.id !== id))
+    setTenants(nextTenants)
+    setUnits(nextUnits)
+    setPayments(prev => prev.filter(payment => !removedTenantIds.has(payment.tenantId)))
+    setIssues(prev => prev.filter(issue => !removedTenantIds.has(issue.tenantId)))
+    recomputePropertySummaries(nextUnits, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const deleteTenant = useCallback(async (id: string, password?: string) => {
     await apiDelete(`/api/tenants/${id}`, password ? { password } : undefined)
-    setTenants(prev => prev.filter(t => t.id !== id))
-  }, [])
+    const nextTenants = tenants.filter(tenant => tenant.id !== id)
+    const nextUnits = units.map(unit => unit.tenantId === id
+      ? { ...unit, tenantId: undefined, tenantName: undefined, tenantEmail: undefined, tenantPhone: undefined, status: 'vacant' as const }
+      : unit
+    )
+    setTenants(nextTenants)
+    setUnits(nextUnits)
+    setPayments(prev => prev.filter(payment => payment.tenantId !== id))
+    setIssues(prev => prev.filter(issue => issue.tenantId !== id))
+    recomputePropertySummaries(nextUnits, nextTenants)
+  }, [tenants, units, recomputePropertySummaries])
 
   const deletePayment = useCallback(async (id: string, password?: string) => {
     await apiDelete(`/api/payments/${id}`, password ? { password } : undefined)
