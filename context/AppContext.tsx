@@ -200,7 +200,7 @@ function buildRevenueData(payments: Payment[], tenants: Tenant[], properties: Pr
   const byMonth = new Map<string, RevenueDataPoint>()
 
   for (const payment of payments) {
-    if (payment.status !== 'paid' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(payment.date)) continue
+    if (payment.status !== 'paid' || !/^\d{4}-\d{2}-\d{2}$/.test(payment.date)) continue
     const [year, month] = payment.date.split('-')
     const monthKey = `${year}-${month}`
     const tenant = tenantById.get(payment.tenantId)
