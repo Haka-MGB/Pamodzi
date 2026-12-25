@@ -118,7 +118,7 @@ export function logRequest(request: NextRequest, extra: Record<string, unknown> 
     return requestId
   } catch (e) {
     // best-effort: do not throw logging errors
-    console.error('Failed to log request', e)
+    console.error('Failed to write request log.')
   }
 }
 
