@@ -66,7 +66,6 @@ export function parseProperty(value: Partial<Property> | null) {
     monthlyRevenue: 0,
   }
   if (!property.name || !property.location || property.totalUnits < 1) return null
-  if (property.occupiedUnits < 0 || property.occupiedUnits > property.totalUnits) return null
   return property
 }
 
@@ -95,13 +94,15 @@ export function parseTenant(value: Partial<Tenant> | null) {
     rent: cleanNumber(value.rent),
     leaseStart: cleanText(value.leaseStart, 40),
     leaseEnd: cleanText(value.leaseEnd, 40),
-    status: normalizeEnum(value.status, ['active', 'overdue', 'vacating'] as const, 'active'),
+    status: value.status === undefined
+      ? 'active'
+      : isOneOf(value.status, ['active', 'overdue', 'vacating'] as const) ? value.status : null,
     email: cleanEmail(value.email),
     phone: cleanText(value.phone, 40),
     nrc: normalizeNrc(value.nrc),
     sex,
   }
-  if (!tenant.name || !tenant.unit || !tenant.propertyId || tenant.rent < 0) return null
+  if (!tenant.name || !tenant.unit || !tenant.propertyId || tenant.rent < 0 || !tenant.status) return null
   if (tenant.email && !isEmail(tenant.email)) return null
   if (!tenant.nrc) return null
   if (!tenant.sex) return null
@@ -142,10 +143,14 @@ export function parseTenantUpdates(value: Record<string, unknown> | null) {
     updates.sex = normalizedSex
   }
 
+  if (value.status !== undefined) {
+    if (!isOneOf(value.status, ['active', 'overdue', 'vacating'] as const)) return null
+    updates.status = value.status
+  }
   if (updates.rent !== undefined && updates.rent < 0) return null
   if (updates.email !== undefined && updates.email && !isEmail(updates.email)) return null
   if (updates.nrc !== undefined && !updates.nrc) return null
-  return updates
+  return Object.keys(updates).length > 0 ? updates : null
 }
 
 function normalizeNrc(value: unknown) {
@@ -169,7 +174,8 @@ export function parsePayment(value: Record<string, unknown> | null) {
     amount: cleanNumber(value.amount),
     method: cleanText(value.method, 60),
     ref: cleanText(value.ref, 80),
-    status: normalizeEnum(value.status, ['paid', 'pending', 'overdue'] as const, 'pending') as PaymentStatus,
+    // New payments must start pending; only the confirmation endpoint can mark them paid.
+    status: 'pending' as PaymentStatus,
     date: cleanText(value.date, 40),
     period: cleanText(value.period, 40),
   }
@@ -249,21 +255,30 @@ export function parseIssue(value: Record<string, unknown> | null) {
     tenantId: cleanText(value.tenantId, 60),
     unit: cleanText(value.unit),
     category: cleanText(value.category, 80),
-    status: normalizeEnum(value.status, ['open', 'in-progress', 'resolved'] as const, 'open') as IssueStatus,
-    priority: normalizeEnum(value.priority, ['urgent', 'high', 'medium', 'low'] as const, 'medium') as IssuePriority,
+    status: value.status === undefined
+      ? 'open'
+      : isOneOf(value.status, ['open', 'in-progress', 'resolved'] as const) ? value.status : null,
+    priority: value.priority === undefined
+      ? 'medium'
+      : isOneOf(value.priority, ['urgent', 'high', 'medium', 'low'] as const) ? value.priority : null,
     date: cleanText(value.date, 40),
     assignee: cleanText(value.assignee, 120) || undefined,
     icon: cleanText(value.icon, 40) || 'wrench',
   }
-  if (!issue.title || !issue.tenantId) return null
+  if (!issue.title || !issue.tenantId || !issue.status || !issue.priority) return null
   return issue
 }
 
 export function parseIssueUpdates(value: Record<string, unknown> | null) {
   if (!value) return null
-  const status = value.status ? normalizeEnum(value.status, ['open', 'in-progress', 'resolved'] as const, 'open') : undefined
-  const assignee = value.assignee ? cleanText(value.assignee, 120) : undefined
-  return { ...(status ? { status } : {}), ...(assignee ? { assignee } : {}) }
+  let status: IssueStatus | undefined
+  if (value.status !== undefined) {
+    if (!isOneOf(value.status, ['open', 'in-progress', 'resolved'] as const)) return null
+    status = value.status
+  }
+  const assignee = value.assignee !== undefined ? cleanText(value.assignee, 120) : undefined
+  const updates = { ...(status ? { status } : {}), ...(assignee !== undefined ? { assignee } : {}) }
+  return Object.keys(updates).length > 0 ? updates : null
 }
 
 function cleanNumber(value: unknown) {
@@ -271,7 +286,7 @@ function cleanNumber(value: unknown) {
   return Number.isFinite(number) ? Math.max(0, number) : 0
 }
 
-function normalizeEnum<T extends readonly string[]>(value: unknown, allowed: T, fallback: T[number]) {
-  return allowed.includes(value as T[number]) ? (value as T[number]) : fallback
+function isOneOf<T extends readonly string[]>(value: unknown, allowed: T): value is T[number] {
+  return typeof value === 'string' && allowed.includes(value as T[number])
 }
 
