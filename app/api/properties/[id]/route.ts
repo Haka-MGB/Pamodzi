@@ -11,9 +11,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const input = parsePropertyUpdates(await readJson(request))
   if (!input) return fail('Check the property details.')
   const id = (await params).id
-  const updated = await updateProperty(userId, id, input)
-  if (!updated) return fail('Property not found.', 404)
-  return ok(updated)
+  try {
+    const updated = await updateProperty(userId, id, input)
+    if (!updated) return fail('Property not found or could not be updated.', 404)
+    return ok(updated)
+  } catch (error) {
+    if (error instanceof Error && error.message === 'PAMODZI_PROPERTY_CAPACITY_TOO_LOW') {
+      return fail('Total units cannot be lower than the number of units already created.', 409)
+    }
+    throw error
+  }
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
