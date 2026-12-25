@@ -372,7 +372,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return {
         ...property,
-        totalUnits: propertyUnits.length,
         occupiedUnits,
         monthlyRevenue,
       }
