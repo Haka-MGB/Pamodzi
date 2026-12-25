@@ -37,12 +37,12 @@ export function parseRegisterInput(value: Partial<RegisterInput> | null) {
   const input = {
     name: cleanText(value.name),
     company: cleanText(value.company),
-    phone: cleanText(value.phone, 40),
+    phone: normalizePhone(value.phone),
     email: cleanEmail(value.email),
     password: typeof value.password === 'string' ? value.password : '',
   }
 
-  if (input.name.length < 2 || input.company.length < 2 || input.phone.length < 6) return null
+  if (input.name.length < 2 || input.company.length < 2 || input.phone.length < 7) return null
   if (!isEmail(input.email) || input.password.length < 8 || input.password.length > 128) return null
   return input
 }
@@ -107,13 +107,13 @@ export function parseTenant(value: Partial<Tenant> | null) {
       ? 'active'
       : isOneOf(value.status, ['active', 'overdue', 'vacating'] as const) ? value.status : null,
     email: cleanEmail(value.email),
-    phone: cleanText(value.phone, 40),
+    phone: normalizePhone(value.phone),
     nrc: normalizeNrc(value.nrc),
     sex,
   }
   if (!tenant.name || !tenant.unit || !tenant.propertyId || tenant.rent < 0 || !tenant.status) return null
   if (tenant.email && !isEmail(tenant.email)) return null
-  if (!tenant.nrc) return null
+  if (!tenant.nrc || tenant.phone === null) return null
   if (!tenant.sex) return null
   
   // Validate lease dates
@@ -160,9 +160,20 @@ export function parseTenantUpdates(value: Record<string, unknown> | null) {
     if (!isOneOf(value.status, ['active', 'overdue', 'vacating'] as const)) return null
     updates.status = value.status
   }
+  if (value.phone !== undefined) {
+    const phone = normalizePhone(value.phone)
+    if (phone === null) return null
+    updates.phone = phone
+  }
   if (updates.email !== undefined && updates.email && !isEmail(updates.email)) return null
   if (updates.nrc !== undefined && !updates.nrc) return null
   return Object.keys(updates).length > 0 ? updates : null
+}
+
+function normalizePhone(value: unknown) {
+  const phone = cleanText(value, 40).replace(/[\\s()-]/g, '')
+  if (!phone) return ''
+  return /^\\+?\\d{7,15}$/.test(phone) ? phone : null
 }
 
 function normalizeNrc(value: unknown) {
