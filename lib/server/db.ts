@@ -835,6 +835,7 @@ export async function updateProperty(userId: string, propertyId: string, updates
     .single()
 
   if (error?.code === '23514') throw new Error('PAMODZI_PROPERTY_CAPACITY_TOO_LOW')
+  if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_PROPERTY')
   if (error || !data) {
     console.error('Property update failed.')
     return null
@@ -1045,6 +1046,7 @@ export async function updateTenant(userId: string, tenantId: string, updates: Pa
     .select()
     .single()
 
+  if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_TENANT')
   if (error || !data) {
     console.error('Tenant update failed.')
     return null
@@ -1342,6 +1344,7 @@ export async function updateUnit(userId: string, unitId: string, updates: Omit<P
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_UNIT')
     if (error || !data) {
       logError(error, { operation: 'updateUnit', userId, unitId, updates })
       logOperation('updateUnit', 'failed', { userId, unitId })
@@ -1352,6 +1355,7 @@ export async function updateUnit(userId: string, unitId: string, updates: Omit<P
     logOperation('updateUnit', 'completed', { userId, unitId })
     return unitFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'updateUnit', userId, unitId })
     return null
   }
