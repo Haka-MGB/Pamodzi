@@ -958,7 +958,7 @@ export async function updateIssue(userId: string, issueId: string, updates: Part
 
 export async function updateTenant(userId: string, tenantId: string, updates: Partial<Tenant>) {
   const supabase = await getSupabaseClient()
-  if (updates.propertyId && !await ownsProperty(userId, updates.propertyId)) return null
+  if (updates.propertyId !== undefined && !await ownsProperty(userId, updates.propertyId)) return null
   const now = new Date().toISOString()
 
   const candidateEmail = updates.email ?? undefined
