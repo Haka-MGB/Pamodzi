@@ -34,17 +34,17 @@ export function isEmail(value: string) {
 
 export function parseRegisterInput(value: Partial<RegisterInput> | null) {
   if (!value) return null
+  const phone = normalizePhone(value.phone)
   const input = {
     name: cleanText(value.name),
     company: cleanText(value.company),
-    phone: normalizePhone(value.phone),
     email: cleanEmail(value.email),
     password: typeof value.password === 'string' ? value.password : '',
   }
 
-  if (input.name.length < 2 || input.company.length < 2 || input.phone === null || input.phone.length < 7) return null
+  if (input.name.length < 2 || input.company.length < 2 || phone === null || phone.length < 7) return null
   if (!isEmail(input.email) || input.password.length < 8 || input.password.length > 128) return null
-  return input
+  return { ...input, phone }
 }
 
 export function parseLoginInput(value: { email?: unknown; password?: unknown } | null) {
@@ -94,6 +94,12 @@ export function parseTenant(value: Partial<Tenant> | null) {
   const sex = normalizeSex(value.sex)
   if (!sex) return null
 
+  const status = value.status === undefined
+    ? 'active'
+    : isOneOf(value.status, ['active', 'overdue', 'vacating'] as const) ? value.status : undefined
+  const phone = normalizePhone(value.phone)
+  if (!status || phone === null) return null
+
   const tenant = {
     name: cleanText(value.name),
     initials: cleanText(value.initials, 4),
@@ -103,17 +109,15 @@ export function parseTenant(value: Partial<Tenant> | null) {
     rent: cleanNumber(value.rent),
     leaseStart: cleanText(value.leaseStart, 40),
     leaseEnd: cleanText(value.leaseEnd, 40),
-    status: value.status === undefined
-      ? 'active'
-      : isOneOf(value.status, ['active', 'overdue', 'vacating'] as const) ? value.status : null,
+    status,
     email: cleanEmail(value.email),
-    phone: normalizePhone(value.phone),
+    phone,
     nrc: normalizeNrc(value.nrc),
     sex,
   }
-  if (!tenant.name || !tenant.unit || !tenant.propertyId || tenant.rent < 0 || !tenant.status) return null
+  if (!tenant.name || !tenant.unit || !tenant.propertyId || tenant.rent < 0) return null
   if (tenant.email && !isEmail(tenant.email)) return null
-  if (!tenant.nrc || tenant.phone === null) return null
+  if (!tenant.nrc) return null
   if (!tenant.sex) return null
   
   // Validate lease dates
@@ -273,6 +277,14 @@ export function parseUnitUpdates(value: Record<string, unknown> | null) {
 
 export function parseIssue(value: Record<string, unknown> | null) {
   if (!value) return null
+  const status = value.status === undefined
+    ? 'open'
+    : isOneOf(value.status, ['open', 'in-progress', 'resolved'] as const) ? value.status : undefined
+  const priority = value.priority === undefined
+    ? 'medium'
+    : isOneOf(value.priority, ['urgent', 'high', 'medium', 'low'] as const) ? value.priority : undefined
+  if (!status || !priority) return null
+
   const issue = {
     title: cleanText(value.title, 160),
     description: cleanText(value.description, 1000),
@@ -280,17 +292,13 @@ export function parseIssue(value: Record<string, unknown> | null) {
     tenantId: cleanText(value.tenantId, 60),
     unit: cleanText(value.unit),
     category: cleanText(value.category, 80),
-    status: value.status === undefined
-      ? 'open'
-      : isOneOf(value.status, ['open', 'in-progress', 'resolved'] as const) ? value.status : null,
-    priority: value.priority === undefined
-      ? 'medium'
-      : isOneOf(value.priority, ['urgent', 'high', 'medium', 'low'] as const) ? value.priority : null,
+    status,
+    priority,
     date: cleanText(value.date, 40),
     assignee: cleanText(value.assignee, 120) || undefined,
     icon: cleanText(value.icon, 40) || 'wrench',
   }
-  if (!issue.title || !issue.tenantId || !issue.status || !issue.priority) return null
+  if (!issue.title || !issue.tenantId) return null
   return issue
 }
 
