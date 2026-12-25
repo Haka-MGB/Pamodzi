@@ -387,7 +387,7 @@ export async function createAccount(input: { name: string; company: string; phon
     const existingUser = await getUserByEmail(input.email)
     if (existingUser) {
       logOperation('createAccount', 'failed', { email: input.email, reason: 'duplicate_email' })
-      return { ok: false as const, message: 'An account already exists for this email address.' }
+      return { ok: false as const, code: 'duplicate' as const, message: 'An account already exists for this email address.' }
     }
 
     const userData: Database['public']['Tables']['users']['Insert'] = {
@@ -406,10 +406,13 @@ export async function createAccount(input: { name: string; company: string; phon
 
     const { data, error } = await supabase.from('users').insert([userData]).select().single()
 
+    if (error?.code === '23505') {
+      return { ok: false as const, code: 'duplicate' as const, message: 'An account already exists for this email address.' }
+    }
     if (error || !data) {
       logError(error, { operation: 'createAccount', email: input.email })
       logOperation('createAccount', 'failed', { email: input.email })
-      return { ok: false as const, message: 'Failed to create account. Please try again.' }
+      return { ok: false as const, code: 'database' as const, message: 'Failed to create account. Please try again.' }
     }
 
     logOperation('createAccount', 'completed', { email: input.email, userId })
@@ -417,7 +420,7 @@ export async function createAccount(input: { name: string; company: string; phon
   } catch (err) {
     logError(err, { operation: 'createAccount', email: input.email })
     logOperation('createAccount', 'failed', { email: input.email })
-    return { ok: false as const, message: 'An unexpected error occurred. Please try again.' }
+    return { ok: false as const, code: 'database' as const, message: 'An unexpected error occurred. Please try again.' }
   }
 }
 
@@ -538,6 +541,7 @@ export async function addProperty(userId: string, input: Omit<Property, 'id'>) {
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_PROPERTY')
     if (error) {
       logError(error, { 
         operation: 'addProperty', 
@@ -558,6 +562,7 @@ export async function addProperty(userId: string, input: Omit<Property, 'id'>) {
     logOperation('addProperty', 'completed', { userId, propertyId, propertyName: input.name })
     return propertyFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addProperty', userId, input })
     logOperation('addProperty', 'failed', { userId, propertyName: input.name })
     return null
@@ -641,6 +646,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       .select()
       .single()
     
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_TENANT')
     if (error) {
       logError(error, { 
         operation: 'addTenant', 
@@ -687,6 +693,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
     logOperation('addTenant', 'completed', { userId, tenantId, tenantName: input.name })
     return tenantFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addTenant', userId, input })
     logOperation('addTenant', 'failed', { userId, tenantName: input.name })
     return null
@@ -756,6 +763,7 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_PAYMENT')
     if (error) {
       logError(error, { operation: 'addPayment', userId, input })
       logOperation('addPayment', 'failed', { userId, tenantId: input.tenantId, reason: error.code || 'database_error' })
@@ -771,6 +779,7 @@ export async function addPayment(userId: string, input: Omit<Payment, 'id'>) {
     logOperation('addPayment', 'completed', { userId, paymentId, tenantId: input.tenantId })
     return paymentFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addPayment', userId, input })
     logOperation('addPayment', 'failed', { userId, tenantId: input.tenantId })
     return null
@@ -917,6 +926,7 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
       .select()
       .single()
 
+    if (error?.code === '23505') throw new Error('PAMODZI_DUPLICATE_ISSUE')
     if (error) {
       logError(error, { operation: 'addIssue', userId, input })
       logOperation('addIssue', 'failed', { userId, title: input.title, reason: error.code || 'database_error' })
@@ -932,6 +942,7 @@ export async function addIssue(userId: string, input: Omit<MaintenanceIssue, 'id
     logOperation('addIssue', 'completed', { userId, issueId, title: input.title })
     return issueFromDb(data)
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PAMODZI_')) throw err
     logError(err, { operation: 'addIssue', userId, input })
     logOperation('addIssue', 'failed', { userId, title: input.title })
     return null
