@@ -83,13 +83,16 @@ CREATE UNIQUE INDEX idx_tenants_owner_nrc_unique
   ON public.tenants(owner_id, upper(btrim(nrc)))
   WHERE btrim(nrc) <> '';
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_properties_unique_record
+DROP INDEX IF EXISTS public.idx_properties_unique_record;
+CREATE UNIQUE INDEX idx_properties_unique_record
   ON public.properties(owner_id, lower(btrim(name)), lower(btrim(location)), lower(btrim(type)));
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_unique_record
+DROP INDEX IF EXISTS public.idx_payments_unique_record;
+CREATE UNIQUE INDEX idx_payments_unique_record
   ON public.payments(owner_id, tenant_id, lower(btrim(ref)), amount, date, lower(btrim(period)), lower(btrim(method)));
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_issues_unique_record
+DROP INDEX IF EXISTS public.idx_issues_unique_record;
+CREATE UNIQUE INDEX idx_issues_unique_record
   ON public.issues(owner_id, tenant_id, lower(btrim(title)), lower(btrim(description)), lower(btrim(unit)), lower(btrim(category)), date);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_units_owner_property_unit_name_unique
