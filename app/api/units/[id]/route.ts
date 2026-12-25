@@ -23,7 +23,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (!userId) return fail('Authentication required.', 401)
 
   const id = (await params).id
-  const unit = await deleteUnit(userId, id)
-  if (!unit) return fail('Unit not found.', 404)
-  return ok(unit)
+  const result = await deleteUnit(userId, id)
+  if (!result.ok && result.reason === 'occupied') {
+    return fail('This unit still has a tenant assigned. Remove or reassign the tenant before deleting the unit.', 409)
+  }
+  if (!result.ok) return fail('Unit not found.', 404)
+  return ok(result.unit)
 }
