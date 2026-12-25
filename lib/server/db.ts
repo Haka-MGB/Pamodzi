@@ -1022,19 +1022,18 @@ export async function updateTenant(userId: string, tenantId: string, updates: Pa
   if (updates.propertyId !== undefined && !await ownsProperty(userId, updates.propertyId)) return null
   const now = new Date().toISOString()
 
-  const candidateEmail = updates.email ?? undefined
-  const candidatePhone = updates.phone ?? undefined
-  const candidateNrc = updates.nrc ?? undefined
+  if (updates.leaseStart !== undefined || updates.leaseEnd !== undefined) {
+    const { data: currentLease, error: leaseError } = await supabase
+      .from('tenants')
+      .select('lease_start, lease_end')
+      .eq('id', tenantId)
+      .eq('owner_id', userId)
+      .single()
 
-  const conflict = await findTenantConflict(userId, {
-    email: candidateEmail,
-    phone: candidatePhone,
-    nrc: candidateNrc,
-    ignoreId: tenantId,
-  })
-
-  if (conflict) {
-    return null
+    if (leaseError || !currentLease) return null
+    const nextStart = updates.leaseStart ?? currentLease.lease_start ?? ''
+    const nextEnd = updates.leaseEnd ?? currentLease.lease_end ?? ''
+    if (nextStart && nextEnd && nextEnd < nextStart) return null
   }
 
   const dbUpdates: Database['public']['Tables']['tenants']['Update'] = { updated_at: now }
@@ -1318,7 +1317,7 @@ export async function updateUnit(userId: string, unitId: string, updates: Omit<P
     const supabase = await getSupabaseClient()
     const existingResult = await supabase
       .from('units')
-      .select('property_id, status, tenant_id')
+      .select('property_id, status, tenant_id, unit_name')
       .eq('id', unitId)
       .eq('owner_id', userId)
       .single()
@@ -1327,6 +1326,12 @@ export async function updateUnit(userId: string, unitId: string, updates: Omit<P
       logError(existingResult.error, { operation: 'updateUnit', userId, unitId, updates })
       logOperation('updateUnit', 'failed', { userId, unitId, reason: 'unit_not_found' })
       return null
+    }
+
+    if (updates.unitName !== undefined &&
+        existingResult.data.tenant_id &&
+        updates.unitName !== existingResult.data.unit_name) {
+      throw new Error('PAMODZI_OCCUPIED_UNIT_RENAME')
     }
 
     const nextTenantId = updates.tenantId !== undefined ? updates.tenantId ?? null : existingResult.data.tenant_id ?? null
