@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/context/AppContext'
-import { downloadExcelFile, downloadPdfFile, downloadTextFile, fmtK } from '@/lib/utils'
+import { downloadExcelFile, downloadPdfFile, downloadTextFile, fmtK, localDateInputValue } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import StatCard from '@/components/ui/StatCard'
