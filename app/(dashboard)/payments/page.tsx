@@ -51,7 +51,6 @@ export default function PaymentsPage() {
 
   const confirmingPayment = payments.find(p => p.id === confirmId)
   const tenantQuery = form.tenantName.trim().toLowerCase()
-  const selectedTenantIndex = filteredTenants.length > 0 ? activeTenantIndex % filteredTenants.length : 0
   const filteredTenants = useMemo(() => {
     const matches = tenantQuery.length === 0
       ? tenants
@@ -63,6 +62,7 @@ export default function PaymentsPage() {
 
     return matches.slice(0, 8)
   }, [tenantQuery, tenants])
+  const selectedTenantIndex = filteredTenants.length > 0 ? activeTenantIndex % filteredTenants.length : 0
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
