@@ -301,7 +301,7 @@ export async function initializeDatabase() {
   const { error } = await supabase.from('users').select('count', { count: 'exact', head: true })
   
   if (error && error.code !== 'PGRST116') {
-    console.error('Database connection error:', error)
+    console.error('Database connection failed.')
   }
 }
 
@@ -345,7 +345,7 @@ export async function getUserById(userId: string) {
     .single()
 
   if (error && error.code !== 'PGRST116') {
-    console.error('Error fetching user by ID:', error)
+    console.error('User lookup failed.')
   }
   return data ? publicUser(userFromDb(data)) : null
 }
@@ -520,7 +520,7 @@ export async function addProperty(userId: string, input: Omit<Property, 'id'>) {
         errorDetails: error.details,
         errorHint: error.hint 
       })
-      logOperation('addProperty', 'failed', { userId, propertyName: input.name, reason: error.message })
+      logOperation('addProperty', 'failed', { userId, propertyName: input.name, reason: error.code || 'database_error' })
       return null
     }
 
@@ -655,7 +655,7 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
         .eq('id', unitsData.id)
       
       if (unitError) {
-        console.error('[WARN] Failed to update unit status:', unitError)
+        console.error('[WARN] Failed to update unit status.')
       }
     }
     
@@ -765,7 +765,7 @@ export async function confirmPayment(userId: string, paymentId: string) {
     .single()
 
   if (error || !data) {
-    console.error('Error confirming payment:', error)
+    console.error('Payment confirmation failed.')
     return null
   }
   return paymentFromDb(data)
@@ -792,7 +792,7 @@ export async function updateProperty(userId: string, propertyId: string, updates
     .single()
 
   if (error || !data) {
-    console.error('Error updating property:', error)
+    console.error('Property update failed.')
     return null
   }
   return propertyFromDb(data)
@@ -810,7 +810,7 @@ export async function deleteProperty(userId: string, propertyId: string) {
     .single()
 
   if (error || !data) {
-    console.error('Error deleting property:', error)
+    console.error('Property deletion failed.')
     return null
   }
   return propertyFromDb(data)
@@ -916,7 +916,7 @@ export async function getIssueById(userId: string, issueId: string) {
 
   if (error || !data) {
     if (error && error.code !== 'PGRST116') {
-      console.error('Error fetching issue by ID:', error)
+      console.error('Issue lookup failed.')
     }
     return null
   }
@@ -950,7 +950,7 @@ export async function updateIssue(userId: string, issueId: string, updates: Part
     .single()
 
   if (error || !data) {
-    console.error('Error updating issue:', error)
+    console.error('Issue update failed.')
     return null
   }
   return issueFromDb(data)
@@ -1000,7 +1000,7 @@ export async function updateTenant(userId: string, tenantId: string, updates: Pa
     .single()
 
   if (error || !data) {
-    console.error('Error updating tenant:', error)
+    console.error('Tenant update failed.')
     return null
   }
   return tenantFromDb(data)
@@ -1056,7 +1056,7 @@ export async function deleteTenant(userId: string, tenantId: string) {
           .eq('id', unitsData.id)
         
         if (unitError) {
-          console.error('[WARN] Failed to reset unit status:', unitError)
+          console.error('[WARN] Failed to reset unit status.')
         }
       }
     }
@@ -1082,7 +1082,7 @@ export async function deletePayment(userId: string, paymentId: string) {
     .single()
 
   if (error || !data) {
-    console.error('Error deleting payment:', error)
+    console.error('Payment deletion failed.')
     return null
   }
   return paymentFromDb(data)
@@ -1113,7 +1113,7 @@ export async function markNotificationRead(userId: string, notificationId: strin
     .single()
 
   if (error || !data) {
-    console.error('Error marking notification as read:', error)
+    console.error('Notification update failed.')
     return null
   }
   return notificationFromDb(data)
@@ -1130,7 +1130,7 @@ export async function markAllNotificationsRead(userId: string) {
     .select()
 
   if (error) {
-    console.error('Error marking all notifications as read:', error)
+    console.error('Bulk notification update failed.')
     return []
   }
   return (data || []).map(notificationFromDb)
