@@ -362,13 +362,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setNotifications(safeArray(nextNotifications, isNotification))
   }, [])
 
-  const recomputePropertySummaries = useCallback((nextUnits: Unit[]) => {
+  const recomputePropertySummaries = useCallback((nextUnits: Unit[], nextTenants: Tenant[] = tenants) => {
     setProperties(prev => prev.map(property => {
       const propertyUnits = nextUnits.filter(unit => unit.propertyId === property.id)
       const occupiedUnits = propertyUnits.filter(unit => unit.status === 'occupied').length
-      const monthlyRevenue = propertyUnits
-        .filter(unit => unit.status === 'occupied')
-        .reduce((sum, unit) => sum + unit.rentAmount, 0)
+      const monthlyRevenue = propertyUnits.reduce((sum, unit) => {
+        if (!unit.tenantId) return sum
+        const tenant = nextTenants.find(item => item.id === unit.tenantId)
+        return sum + (tenant?.rent ?? 0)
+      }, 0)
 
       return {
         ...property,
@@ -376,7 +378,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         monthlyRevenue,
       }
     }))
-  }, [])
+  }, [tenants])
 
   const addUnit = useCallback(async (u: Omit<Unit, 'id' | 'tenantName' | 'tenantEmail' | 'tenantPhone'>) => {
     const unit = requireApiItem(await apiPost<Unit>('/api/units', u), isUnit, 'Unable to add unit.')
