@@ -1000,6 +1000,7 @@ export async function updateTenant(userId: string, tenantId: string, updates: Pa
     console.error('Tenant update failed.')
     return null
   }
+  await recalculatePropertySummary(userId, data.property_id)
   return tenantFromDb(data)
 }
 
