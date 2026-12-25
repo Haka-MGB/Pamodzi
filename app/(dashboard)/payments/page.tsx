@@ -22,7 +22,7 @@ export default function PaymentsPage() {
   // Get current month and year for default period
   const now = new Date()
   const currentMonth = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-  const currentDate = now.toISOString().split('T')[0] // YYYY-MM-DD format
+  const currentDate = localDateInputValue(now)
   
   const [form, setForm] = useState({ 
     tenantId: '', 
