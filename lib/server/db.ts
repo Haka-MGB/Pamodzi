@@ -1025,18 +1025,30 @@ export async function updateTenant(userId: string, tenantId: string, updates: Pa
 
 export async function deleteTenant(userId: string, tenantId: string) {
   logOperation('deleteTenant', 'started', { userId, tenantId })
-  
+
   try {
     const supabase = await getSupabaseClient()
-    const now = new Date().toISOString()
 
-    // Get tenant data before deleting to find associated unit
-    const { data: tenantData } = await supabase
+    const { data: tenantData, error: tenantLookupError } = await supabase
       .from('tenants')
-      .select('property_id, unit')
+      .select('property_id')
       .eq('id', tenantId)
       .eq('owner_id', userId)
       .single()
+
+    if (tenantLookupError || !tenantData) return null
+
+    // Capture the actual relationship before the tenant FK is set to NULL.
+    const { data: linkedUnits, error: unitsLookupError } = await supabase
+      .from('units')
+      .select('id')
+      .eq('owner_id', userId)
+      .eq('tenant_id', tenantId)
+
+    if (unitsLookupError) {
+      logError(unitsLookupError, { operation: 'deleteTenant', userId, tenantId })
+      return null
+    }
 
     const { data, error } = await supabase
       .from('tenants')
@@ -1051,34 +1063,21 @@ export async function deleteTenant(userId: string, tenantId: string) {
       logOperation('deleteTenant', 'failed', { userId, tenantId })
       return null
     }
-    
-    if (tenantData?.property_id && tenantData?.unit) {
-      const { data: unitsData } = await supabase
+
+    const linkedUnitIds = (linkedUnits || []).map(unit => unit.id)
+    if (linkedUnitIds.length > 0) {
+      const { error: unitError } = await supabase
         .from('units')
-        .select('id, status')
+        .update({ status: 'vacant', tenant_id: null, updated_at: new Date().toISOString() })
         .eq('owner_id', userId)
-        .eq('property_id', tenantData.property_id)
-        .eq('unit_name', tenantData.unit)
-        .single()
-      
-      if (unitsData?.id) {
-        const nextStatus = unitsData.status === 'maintenance' ? 'maintenance' : 'vacant'
-        const { error: unitError } = await supabase
-          .from('units')
-          .update({ 
-            status: nextStatus,
-            tenant_id: null,
-            updated_at: now
-          })
-          .eq('id', unitsData.id)
-          .eq('owner_id', userId)
-        
-        if (unitError) {
-          console.error('[WARN] Failed to reset unit status.')
-        }
+        .in('id', linkedUnitIds)
+
+      if (unitError) {
+        logError(unitError, { operation: 'deleteTenant', userId, tenantId, operationStep: 'reset_units' })
       }
     }
-    
+
+    await recalculatePropertySummary(userId, tenantData.property_id)
     logOperation('deleteTenant', 'completed', { userId, tenantId })
     return tenantFromDb(data)
   } catch (err) {
