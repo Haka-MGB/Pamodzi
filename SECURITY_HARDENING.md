@@ -24,3 +24,28 @@ Session revocation remains process-local. Logging out deletes the browser cookie
 
 ## Important limitation
 The repository changes alone cannot rotate Supabase keys, change the live database, update Vercel environment variables, or erase secrets from existing Git history. Those steps must be completed in the relevant service dashboards and coordinated with a maintainer.
+
+
+## Business logic and data integrity review
+
+The follow-up review identified and addressed several correctness issues:
+
+- Property `total_units` is the configured capacity. Unit creation no longer overwrites it with the current number of unit records; occupied count and expected monthly rent are calculated separately.
+- Unit capacity is checked by the API and is also protected by database triggers in `scripts/setup-supabase.sql` and `supabase-business-integrity.sql`, including concurrent insert protection.
+- Unit names are unique within a property. The migration stops for manual cleanup if existing duplicates would prevent the constraint.
+- Tenant email, phone, and NRC uniqueness ignores blank optional email/phone values; phone numbers are normalized before storage. The migration checks existing duplicates before replacing indexes.
+- Tenant rent is treated as the contracted rent for property expected monthly revenue; property summaries are recalculated after tenant rent changes and tenant deletion.
+- Payment confirmation preserves the originally entered transaction date. New payment records are forced to pending; only the confirmation endpoint can mark them paid.
+- Unit deletion is rejected while a tenant is still linked.
+- Unit PATCH input is validated and cannot directly change the tenant relationship. Tenant unit/property reassignment is also rejected until a dedicated relationship-safe workflow exists.
+- App-data loading now fails rather than silently returning partial empty arrays when a required database query fails.
+- Activity feed content is rendered as text rather than raw HTML.
+- UI actions that previously claimed to send reminders, reset passwords, or save profile/notification settings without a backend implementation are now clearly marked unavailable or disabled.
+
+### Business rules that still need an explicit decision
+
+The current tenant schema stores one `tenant_id` on each unit and one unit/property label on each tenant. However, the UI and old database helper comments suggest that multiple tenants may share a unit and that one tenant may rent multiple units. Those are many-to-many relationships and cannot be represented reliably by the current columns. Do not enable those workflows until the tenancy model is agreed and migrated.
+
+Revenue charts currently read `revenue_data`, but the application has no writer that aggregates confirmed payments into that table. The chart therefore does not automatically become populated from recorded payments. Reminder delivery, password reset, profile editing, and notification preferences also remain unimplemented; the UI no longer claims these actions succeeded.
+
+The migration files have not been executed against the live Supabase project. Review and back up first.
