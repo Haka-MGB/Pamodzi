@@ -23,46 +23,79 @@ export async function requireUserId() {
   return session?.userId ?? null
 }
 
+/**
+ * Read JSON with an enforced streaming byte limit.
+ * Content-Length is only an early rejection hint; the stream is always counted.
+ */
 export async function readJson<T>(request: NextRequest, limitBytes = 16_384): Promise<T | null> {
-  const contentLength = Number(request.headers.get('content-length') ?? 0)
-  if (contentLength > limitBytes) return null
+  const rawLength = request.headers.get('content-length')
+  const contentLength = rawLength ? Number(rawLength) : null
+
+  if (contentLength !== null && Number.isFinite(contentLength) && contentLength > limitBytes) {
+    return null
+  }
+
+  const body = request.body
+  if (!body) return null
+
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let totalBytes = 0
 
   try {
-    return (await request.json()) as T
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      totalBytes += value.byteLength
+
+      if (totalBytes > limitBytes) {
+        await reader.cancel()
+        return null
+      }
+
+      chunks.push(value)
+    }
+
+    const bytes = new Uint8Array(totalBytes)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+
+    return JSON.parse(new TextDecoder().decode(bytes)) as T
   } catch (err) {
-    logError(err, { operation: 'readJson', contentLength })
+    logError(err, { operation: 'readJson', contentLength, limitBytes })
     return null
+  } finally {
+    reader.releaseLock()
   }
 }
 
+/**
+ * Reject cross-origin mutations. Browser requests must provide an Origin or
+ * Referer that exactly matches the request origin. Missing headers fail closed.
+ */
 export function requireSameOrigin(request: NextRequest) {
-  // Log incoming API request (best-effort structured log)
-  try { 
+  try {
     const requestId = logRequest(request)
     if (requestId) {
-      // Attach requestId to request for tracking (if possible)
       Object.defineProperty(request, 'requestId', { value: requestId })
     }
-  } catch {}
-  
-  const origin = request.headers.get('origin')
-  if (!origin) return true
+  } catch {
+    // Logging must never block a request.
+  }
+
+  const originHeader = request.headers.get('origin')
+  const refererHeader = request.headers.get('referer')
+  const source = originHeader || refererHeader
+
+  if (!source) return false
 
   try {
-    const originHost = new URL(origin).host
-    const host = request.headers.get('host')
-    const forwardedHost = request.headers.get('x-forwarded-host')
-    const allowedHosts = new Set([request.nextUrl.host])
-
-    if (host) allowedHosts.add(host)
-    forwardedHost?.split(',').forEach(value => {
-      const forwarded = value.trim()
-      if (forwarded) allowedHosts.add(forwarded)
-    })
-
-    return allowedHosts.has(originHost)
+    return new URL(source).origin === request.nextUrl.origin
   } catch (err) {
-    logError(err, { operation: 'requireSameOrigin', origin })
+    logError(err, { operation: 'requireSameOrigin' })
     return false
   }
 }
@@ -77,13 +110,12 @@ export function withErrorHandling<T>(
     try {
       return await handler(request, context)
     } catch (error) {
-      logError(error, { 
+      logError(error, {
         method: request.method,
         url: request.url,
         operation: 'apiRouteHandler'
       })
 
-      // Don't leak internal errors to client
       const message = process.env.NODE_ENV === 'development' && error instanceof Error
         ? error.message
         : 'An unexpected error occurred. Please try again.'
