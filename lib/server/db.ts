@@ -452,11 +452,16 @@ export async function getAppData(userId: string) {
     { data: revenueData },
   ] = results
 
+  const propertyNames = new Map((properties || []).map(property => [property.id, property.name]))
+
   return {
     user,
     properties: (properties || []).map(propertyFromDb),
     units: (units || []).map((row: any) => unitFromDb(row, row.tenants)),
-    tenants: (tenants || []).map(tenantFromDb),
+    tenants: (tenants || []).map(row => tenantFromDb({
+      ...row,
+      property_name: propertyNames.get(row.property_id) || row.property_name,
+    })),
     payments: (payments || []).map(paymentFromDb),
     issues: (issues || []).map(issueFromDb),
     notifications: (notifications || []).map(notificationFromDb),
@@ -660,20 +665,22 @@ export async function addTenant(userId: string, input: Omit<Tenant, 'id'>) {
       .eq('property_id', input.propertyId)
       .eq('unit_name', input.unit)
       .single()
-    
+
     if (unitsData?.id) {
       const { error: unitError } = await supabase
         .from('units')
-        .update({ 
+        .update({
           status: 'occupied',
           tenant_id: tenantId,
           updated_at: now
         })
         .eq('id', unitsData.id)
         .eq('owner_id', userId)
-      
+
       if (unitError) {
-        console.error('[WARN] Failed to update unit status.')
+        logError(unitError, { operation: 'addTenant', userId, tenantId, unitId: unitsData.id })
+      } else {
+        await recalculatePropertySummary(userId, input.propertyId)
       }
     }
     
