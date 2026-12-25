@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { useApp } from '@/context/AppContext'
-import { fmtK } from '@/lib/utils'
+import { localDateInputValue, fmtK } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
 import Modal from '@/components/ui/Modal'
 import { UserPlus, Search, ChevronRight, Mail, Phone, Send } from 'lucide-react'
@@ -45,10 +45,10 @@ export default function TenantsPage() {
     
     // Get current date for lease dates
     const today = new Date()
-    const defaultLeaseStart = form.leaseStart || today.toISOString().split('T')[0]
+    const defaultLeaseStart = form.leaseStart || localDateInputValue(today)
     const oneYearLater = new Date(today)
     oneYearLater.setFullYear(oneYearLater.getFullYear() + 1)
-    const defaultLeaseEnd = form.leaseEnd || oneYearLater.toISOString().split('T')[0]
+    const defaultLeaseEnd = form.leaseEnd || localDateInputValue(oneYearLater)
     
     try {
       await addTenant({
@@ -70,7 +70,7 @@ export default function TenantsPage() {
   async function handleUpdateTenant(id: string) {
     if (!window.confirm(`Save changes for ${editForm.name}?`)) return
     try {
-      await updateTenant(id, { name: editForm.name.trim(), rent: Number(editForm.rent), email: editForm.email.trim(), phone: editForm.phone.trim(), nrc: editForm.nrc.trim().toUpperCase(), sex: editForm.sex, leaseEnd: editForm.leaseEnd || new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0] })
+      await updateTenant(id, { name: editForm.name.trim(), rent: Number(editForm.rent), email: editForm.email.trim(), phone: editForm.phone.trim(), nrc: editForm.nrc.trim().toUpperCase(), sex: editForm.sex, leaseEnd: editForm.leaseEnd || localDateInputValue(new Date(new Date().setFullYear(new Date().getFullYear() + 1))) })
       showToast('success', `${editForm.name} updated.`)
       setEditOpen(false)
       setSelected(null)
