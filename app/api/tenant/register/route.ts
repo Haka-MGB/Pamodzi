@@ -11,9 +11,9 @@ export async function POST(request: NextRequest) {
   const b = await readJson<Record<string, unknown>>(request)
   const name = cleanText(b?.name)
   const email = cleanEmail(b?.email)
-  const phone = cleanText(b?.phone, 20).replace(/[\\s()-]/g, '')
+  const phone = cleanText(b?.phone, 20).replace(/[\s()-]/g, '')
   const password = typeof b?.password === 'string' ? b.password : ''
-  if (name.length < 2 || !isEmail(email) || (phone && !/^\\+?\\d{7,15}$/.test(phone))) return fail('Check your name, email and phone.')
+  if (name.length < 2 || !isEmail(email) || (phone && !/^\+?\d{7,15}$/.test(phone))) return fail('Check your name, email and phone.')
   if (password.length < 8 || password.length > 128) return fail('Password must be 8 to 128 characters.')
 
   const password_hash = await hashPassword(password)
