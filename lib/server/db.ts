@@ -802,6 +802,7 @@ export async function confirmPayment(userId: string, paymentId: string) {
     .update({ status: 'paid', updated_at: now })
     .eq('id', paymentId)
     .eq('owner_id', userId)
+    .eq('status', 'pending')
     .select()
     .single()
 
