@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { fail, ok, readJson, requireSameOrigin, requireUserId } from '@/lib/server/http'
 import { db } from '@/lib/server/tenant'
+import { notifyTenant } from '@/lib/server/tenant-features'
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ownerId = await requireUserId()
@@ -40,5 +41,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     late_fee_amount: feeAmount, late_fee_type: feeType, updated_at: new Date().toISOString(),
   }, { onConflict: 'tenant_id' })
   if (error) return fail('Unable to save rent terms.', 500)
+  const { data: links } = await s.from('tenant_links').select('id, account_id')
+    .eq('owner_id', ownerId).eq('tenant_id', tenantId).eq('status', 'approved')
+  for (const link of links ?? []) {
+    try { await notifyTenant(link.account_id, link.id, 'rent', 'Rent terms updated', 'Your landlord updated your rent due date or late-fee terms.') }
+    catch (notifyError) { console.error('Tenant rent terms notification failed', notifyError) }
+  }
   return ok({ success: true })
 }
