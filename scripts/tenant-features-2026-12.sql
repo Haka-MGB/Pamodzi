@@ -40,8 +40,12 @@ CREATE TABLE IF NOT EXISTS public.tenant_notifications (
   title TEXT NOT NULL,
   message TEXT NOT NULL,
   read_at TIMESTAMPTZ,
+  dedupe_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE public.tenant_notifications ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_notifications_dedupe_unique
+  ON public.tenant_notifications(account_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tenant_notifications_account_created
   ON public.tenant_notifications(account_id, created_at DESC);
 
