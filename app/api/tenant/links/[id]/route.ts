@@ -68,7 +68,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const now = new Date()
   if (!readOnly && Number.isFinite(leaseStart.getTime())) {
     const cursor = monthStart(leaseStart)
-    const leaseEndDate = new Date(\`${t.lease_end}T00:00:00\`)
+    const leaseEndDate = new Date(`${t.lease_end}T00:00:00`)
     const effectiveEnd = Number.isFinite(leaseEndDate.getTime()) && leaseEndDate < now ? leaseEndDate : now
     const end = monthStart(effectiveEnd)
     while (cursor <= end && arrears.length < 36) {
