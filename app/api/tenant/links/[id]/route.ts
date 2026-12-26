@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { fail, ok } from '@/lib/server/http'
 import { db, findLink, requireAccount } from '@/lib/server/tenant'
+import { notifyTenant } from '@/lib/server/tenant-features'
 
 const money = (n: number) => Math.round(n * 100) / 100
 const monthLabel = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'Africa/Lusaka' })
@@ -67,7 +68,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const now = new Date()
   if (!readOnly && Number.isFinite(leaseStart.getTime())) {
     const cursor = monthStart(leaseStart)
-    const end = monthStart(now)
+    const leaseEndDate = new Date(\`${t.lease_end}T00:00:00\`)
+    const effectiveEnd = Number.isFinite(leaseEndDate.getTime()) && leaseEndDate < now ? leaseEndDate : now
+    const end = monthStart(effectiveEnd)
     while (cursor <= end && arrears.length < 36) {
       const label = monthLabel(cursor)
       const paid = money((payments.data ?? []).filter((p: any) => p.period === label && p.status === 'paid')
@@ -87,6 +90,25 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         arrears.push({ period: label, amount: balance, dueDate: dueDate?.toISOString().slice(0, 10) ?? null, lateFee })
       }
       cursor.setMonth(cursor.getMonth() + 1)
+    }
+  }
+
+  const currentArrear = arrears.find(item => item.period === period)
+  if (!readOnly && currentArrear?.dueDate && currentArrear.amount > 0) {
+    const due = new Date(`${currentArrear.dueDate}T00:00:00`)
+    const reminderWindow = new Date(due.getTime() - 3 * 24 * 60 * 60 * 1000)
+    if (now >= reminderWindow) {
+      const overdue = now > due
+      try {
+        await notifyTenant(
+          account.id, link.id, 'rent',
+          overdue ? 'Rent payment overdue' : 'Rent payment due soon',
+          overdue
+            ? `Your ${period} rent balance is K${currentArrear.amount.toFixed(2)}. Please contact your landlord if you have already paid.`
+            : `Your ${period} rent balance of K${currentArrear.amount.toFixed(2)} is due by ${currentArrear.dueDate}.`,
+          `rent:${t.id}:${period}:due`,
+        )
+      } catch (error) { console.error('Tenant rent reminder failed', error) }
     }
   }
 
