@@ -7,12 +7,13 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]!))
 
-export async function notifyTenant(accountId: string, linkId: string | null, type: string, title: string, message: string) {
+export async function notifyTenant(accountId: string, linkId: string | null, type: string, title: string, message: string, dedupeKey?: string) {
   const s = await db()
   const { error } = await s.from('tenant_notifications').insert({
     id: `tn_${crypto.randomUUID()}`, account_id: accountId, link_id: linkId,
-    type, title: title.slice(0, 120), message: message.slice(0, 500),
+    type, title: title.slice(0, 120), message: message.slice(0, 500), ...(dedupeKey ? { dedupe_key: dedupeKey } : {}),
   })
+  if (error?.code === '23505' && dedupeKey) return
   if (error) throw new Error('Unable to create tenant notification.')
 }
 
