@@ -49,6 +49,10 @@ Supabase service-role key remains server-side.
   connection ended.
 - A late fee is only calculated when the landlord has explicitly configured
   due-day and fee terms. No fee is invented by the app.
+- Rent reminders are in-app notifications generated when the tenant loads the
+  tenancy and a configured due date is within three days or has passed. They
+  are not push notifications or scheduled emails; they do not run while the
+  tenant never opens the app.
 
 ## Verification still required
 
