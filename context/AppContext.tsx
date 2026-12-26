@@ -25,6 +25,7 @@ interface AppContextValue {
 
   // Mutations
   confirmPayment: (id: string) => Promise<void>
+  rejectPayment: (id: string, reason: string) => Promise<void>
   addProperty: (p: Omit<Property, 'id'>) => Promise<void>
   addPayment: (p: Omit<Payment, 'id'>) => Promise<void>
   addTenant: (t: Omit<Tenant, 'id'>) => Promise<void>
@@ -138,7 +139,7 @@ function isPayment(value: unknown): value is Payment {
     && isNumber(value.amount)
     && isString(value.method)
     && isString(value.ref)
-    && isOneOf(value.status, ['paid', 'pending', 'overdue'] as const)
+    && isOneOf(value.status, ['paid', 'pending', 'overdue', 'rejected'] as const)
     && isString(value.date)
     && isString(value.period)
 }
@@ -340,6 +341,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPayments(prev => prev.map(p => p.id === id ? payment : p))
   }, [])
 
+  const rejectPayment = useCallback(async (id: string, reason: string) => {
+    await apiPatch(`/api/payments/${id}/reject`, { reason })
+    setPayments(prev => prev.map(payment => payment.id === id ? { ...payment, status: 'rejected', rejectionReason: reason } : payment))
+  }, [])
+
   const addProperty = useCallback(async (p: Omit<Property, 'id'>) => {
     const property = requireApiItem(await apiPost<Property>('/api/properties', p), isProperty, 'Unable to save property.')
     setProperties(prev => [property, ...prev])
@@ -492,7 +498,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isLoggedIn, isLoading, login, registerAccount, logout,
       user, properties, units, tenants, payments, issues,
       notifications, activity, revenueData,
-      confirmPayment, addProperty, addPayment, addTenant, updateTenant, updateProperty, deleteProperty, deleteTenant, deletePayment, addIssue, updateIssue,
+      confirmPayment, rejectPayment, addProperty, addPayment, addTenant, updateTenant, updateProperty, deleteProperty, deleteTenant, deletePayment, addIssue, updateIssue,
       addUnit, updateUnit, deleteUnit, getUnitsByProperty,
       markNotificationRead, markAllNotificationsRead,
       sidebarCollapsed, toggleSidebar, darkMode, toggleDark,
