@@ -7,7 +7,9 @@ export async function GET(request: NextRequest) {
   const accountId = await consumeTenantActionToken(token, 'verify_email')
   if (!accountId) return new NextResponse('This verification link is invalid or expired.', { status: 400 })
   const s = await db()
-  const { error } = await s.from('tenant_accounts').update({ email_verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', accountId)
+  const { data: account } = await s.from('tenant_accounts').select('pending_email').eq('id', accountId).maybeSingle()
+  const update = { email_verified_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...(account?.pending_email ? { email: account.pending_email, pending_email: null } : {}) }
+  const { error } = await s.from('tenant_accounts').update(update).eq('id', accountId)
   if (error) return new NextResponse('Unable to verify your email. Please request another link.', { status: 500 })
   return new NextResponse('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email verified</title></head><body style="font:16px Arial;max-width:480px;margin:12vh auto;padding:20px"><h2>Email verified</h2><p>Your Pamodzi account is verified. Return to the Pamodzi Tenant app and sign in.</p></body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
 }
