@@ -15,8 +15,9 @@ Supabase service-role key remains server-side.
    buckets, document metadata, payment/repair attachment columns, and
    configurable rent terms. It is additive and idempotent, but still requires
    review and a backup before execution.
-4. Configure `RESEND_API_KEY` and `PAMODZI_EMAIL_FROM` using a verified sender
-   domain. Do not commit real secrets.
+4. Configure `PAMODZI_APP_URL` with the canonical HTTPS deployment URL,
+   `RESEND_API_KEY`, and `PAMODZI_EMAIL_FROM` using a verified sender domain.
+   Do not derive email links from the incoming request host or commit real secrets.
 5. Deploy the landlord API branch, then build the Flutter app with
    `--dart-define=API_URL=https://your-deployed-host`.
 
