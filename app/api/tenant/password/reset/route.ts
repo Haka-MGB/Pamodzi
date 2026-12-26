@@ -15,8 +15,9 @@ export async function POST(request: NextRequest) {
   const token = typeof body?.token === 'string' ? body.token : ''
   const password = typeof body?.password === 'string' ? body.password : ''
   if (password.length < 8 || password.length > 128) return fail('Password must be 8 to 128 characters.')
-  const accountId = await consumeTenantActionToken(token, 'reset_password')
-  if (!accountId) return fail('This reset link is invalid or expired.', 400)
+  const tokenData = await consumeTenantActionToken(token, 'reset_password')
+  if (!tokenData) return fail('This reset link is invalid or expired.', 400)
+  const accountId = tokenData.accountId
   const password_hash = await hashPassword(password)
   const s = await db()
   const { error } = await s.from('tenant_accounts').update({ password_hash, updated_at: new Date().toISOString() }).eq('id', accountId)
