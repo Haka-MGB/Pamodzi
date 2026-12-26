@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
   if (error) return error.code === '23505' ? fail('That email already has an account.', 409) : fail('Unable to create the account.', 500)
   try {
     const token = await createTenantActionToken(id, 'verify_email', 3600, email)
-    await sendTenantActionEmail({ email, name, purpose: 'verify_email', token, baseUrl: request.nextUrl.origin })
+    await sendTenantActionEmail({ email, name, purpose: 'verify_email', token })
   } catch {
     return fail('Account created, but the verification email could not be sent. Use resend verification from sign-in.', 503)
   }
