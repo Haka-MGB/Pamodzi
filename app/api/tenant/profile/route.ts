@@ -9,9 +9,9 @@ export async function PATCH(request: NextRequest) {
   if (!account) return fail('Please sign in again.', 401)
   const body = await readJson<Record<string, unknown>>(request)
   const name = cleanText(body?.name, 100)
-  const phone = cleanText(body?.phone, 20).replace(/[\\s()-]/g, '')
+  const phone = cleanText(body?.phone, 20).replace(/[\s()-]/g, '')
   const email = cleanEmail(body?.email)
-  if (name.length < 2 || (phone && !/^\\+?\\d{7,15}$/.test(phone)) || !isEmail(email)) return fail('Check your profile details.')
+  if (name.length < 2 || (phone && !/^\+?\d{7,15}$/.test(phone)) || !isEmail(email)) return fail('Check your profile details.')
   const s = await db()
   const emailChanged = email !== account.email
   if (emailChanged) {
