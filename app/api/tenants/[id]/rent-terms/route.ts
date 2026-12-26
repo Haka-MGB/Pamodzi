@@ -29,6 +29,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       !Number.isInteger(graceDays) || graceDays < 0 || graceDays > 60 ||
       (feeAmount !== null && (!Number.isFinite(feeAmount) || feeAmount < 0 || feeAmount > 100000)) ||
       (feeAmount !== null && !['fixed', 'percentage'].includes(String(feeType))) ||
+      (feeAmount !== null && feeType === 'percentage' && feeAmount > 100) ||
       (feeAmount === null && feeType !== null)) return fail('Check the rent due day, grace period and late fee.')
   const s = await db()
   const tenantId = (await params).id
