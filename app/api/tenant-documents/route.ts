@@ -22,6 +22,8 @@ export async function POST(request: NextRequest) {
   if (!requireSameOrigin(request)) return fail('Invalid request origin.', 403)
   const ownerId = await requireUserId()
   if (!ownerId) return fail('Authentication required.', 401)
+  const contentLength = Number(request.headers.get('content-length') ?? 0)
+  if (contentLength > 10.5 * 1024 * 1024) return fail('Document must be no larger than 10 MB.')
   let form: FormData
   try { form = await request.formData() } catch { return fail('Choose a PDF document.') }
   const tenantId = cleanText(form.get('tenantId'), 100)
