@@ -24,7 +24,8 @@ Supabase service-role key remains server-side.
 ## Implemented tenant workflows
 
 - Account registration now requires email verification; sign-in re-sends a
-  verification link when the account is not verified.
+  verification link when the account is not verified. Pending email changes
+  can be resent from tenant account settings.
 - Password reset by email, signed-in password changes, and profile updates.
 - Landlord connection approval/rejection/end events appear in the tenant inbox.
 - Tenant payment proof and repair photo uploads use private Supabase Storage.
