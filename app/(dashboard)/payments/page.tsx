@@ -130,6 +130,17 @@ export default function PaymentsPage() {
     }
   }
 
+  async function viewPaymentProof(paymentId: string) {
+    try {
+      const response = await fetch(`/api/payments/${paymentId}/proof`, { cache: 'no-store' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to open proof.')
+      window.open(data.url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Unable to open proof.')
+    }
+  }
+
   async function handleReject() {
     if (!rejectId || rejectReason.trim().length < 3) { showToast('error', 'Give a reason of at least 3 characters.'); return }
     try {
@@ -302,7 +313,7 @@ export default function PaymentsPage() {
                   <td>
                     <div className="flex items-center gap-2">
                       {p.status === 'pending' ? (
-                        <div className="flex items-center gap-2"><button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button><button className="btn btn-sm" onClick={() => { setRejectId(p.id); setRejectReason('') }}>Reject</button></div>
+                        <div className="flex items-center gap-2"><button className="btn btn-sm" onClick={() => viewPaymentProof(p.id)}>Proof</button><button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button><button className="btn btn-sm" onClick={() => { setRejectId(p.id); setRejectReason('') }}>Reject</button></div>
                       ) : p.status === 'overdue' ? (
                         <button className="btn btn-sm" disabled title="Reminder delivery is not configured">Reminder unavailable</button>
                       ) : (
