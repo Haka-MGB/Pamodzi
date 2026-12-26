@@ -7,6 +7,9 @@ ALTER TABLE public.tenant_accounts
   ADD COLUMN IF NOT EXISTS pending_email TEXT,
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
+CREATE UNIQUE INDEX IF NOT EXISTS tenant_accounts_pending_email_unique
+  ON public.tenant_accounts(lower(pending_email)) WHERE pending_email IS NOT NULL;
+
 ALTER TABLE public.payments
   ADD COLUMN IF NOT EXISTS proof_path TEXT,
   ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
