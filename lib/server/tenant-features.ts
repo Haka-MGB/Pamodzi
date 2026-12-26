@@ -17,13 +17,13 @@ export async function notifyTenant(accountId: string, linkId: string | null, typ
   if (error) throw new Error('Unable to create tenant notification.')
 }
 
-export async function createTenantActionToken(accountId: string, purpose: TenantTokenPurpose, ttlSeconds: number) {
+export async function createTenantActionToken(accountId: string, purpose: TenantTokenPurpose, ttlSeconds: number, targetEmail?: string) {
   const token = crypto.randomBytes(32).toString('base64url')
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
   const s = await db()
   const { error } = await s.from('tenant_account_tokens').insert({
     id: `tat_${crypto.randomUUID()}`, account_id: accountId, purpose,
-    token_hash: tokenHash, expires_at: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+    token_hash: tokenHash, target_email: targetEmail ?? null, expires_at: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
   })
   if (error) throw new Error('Unable to create account token.')
   return token
@@ -34,13 +34,13 @@ export async function consumeTenantActionToken(token: string, purpose: TenantTok
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
   const s = await db()
   const { data, error } = await s.from('tenant_account_tokens')
-    .select('id, account_id').eq('token_hash', tokenHash).eq('purpose', purpose)
+    .select('id, account_id, target_email').eq('token_hash', tokenHash).eq('purpose', purpose)
     .is('consumed_at', null).gt('expires_at', new Date().toISOString()).maybeSingle()
   if (error || !data) return null
   const { data: used, error: useError } = await s.from('tenant_account_tokens')
     .update({ consumed_at: new Date().toISOString() }).eq('id', data.id).is('consumed_at', null).select('id')
   if (useError || !used?.length) return null
-  return data.account_id as string
+  return { accountId: data.account_id as string, targetEmail: (data.target_email as string | null) ?? null }
 }
 
 export async function sendTenantActionEmail(input: {
