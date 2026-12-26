@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApp } from '@/context/AppContext'
 import { localDateInputValue, fmtK } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
@@ -32,6 +32,71 @@ export default function TenantsPage() {
 
   const tenantDetail = tenants.find(t => t.id === selected)
   const tenantPayments = payments.filter(p => p.tenantId === selected)
+  const [rentTerms, setRentTerms] = useState({ dueDay: '', graceDays: '0', lateFeeAmount: '', lateFeeType: 'fixed' })
+  const [termsBusy, setTermsBusy] = useState(false)
+  const [documentTitle, setDocumentTitle] = useState('Lease agreement')
+  const [documentFile, setDocumentFile] = useState<File | null>(null)
+  const [documentBusy, setDocumentBusy] = useState(false)
+
+  useEffect(() => {
+    if (!tenantDetail) return
+    let active = true
+    fetch(`/api/tenants/${tenantDetail.id}/rent-terms`, { cache: 'no-store' })
+      .then(async response => {
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'Unable to load rent terms.')
+        if (active) setRentTerms({
+          dueDay: data.dueDay == null ? '' : String(data.dueDay),
+          graceDays: String(data.graceDays ?? 0),
+          lateFeeAmount: data.lateFeeAmount == null ? '' : String(data.lateFeeAmount),
+          lateFeeType: data.lateFeeType || 'fixed',
+        })
+      })
+      .catch(error => { if (active) showToast('error', error instanceof Error ? error.message : 'Unable to load rent terms.') })
+    return () => { active = false }
+  }, [tenantDetail?.id, showToast])
+
+  async function saveRentTerms() {
+    if (!tenantDetail || termsBusy) return
+    const dueDay = rentTerms.dueDay.trim() ? Number(rentTerms.dueDay) : null
+    const fee = rentTerms.lateFeeAmount.trim() ? Number(rentTerms.lateFeeAmount) : null
+    if ((dueDay !== null && (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28)) ||
+        !Number.isInteger(Number(rentTerms.graceDays)) || Number(rentTerms.graceDays) < 0 || Number(rentTerms.graceDays) > 60 ||
+        (fee !== null && (!Number.isFinite(fee) || fee < 0 || !rentTerms.lateFeeType))) {
+      showToast('error', 'Check the rent due day, grace period and late fee.')
+      return
+    }
+    setTermsBusy(true)
+    try {
+      const response = await fetch(`/api/tenants/${tenantDetail.id}/rent-terms`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dueDay, graceDays: Number(rentTerms.graceDays), lateFeeAmount: fee, lateFeeType: fee === null ? null : rentTerms.lateFeeType }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to save rent terms.')
+      showToast('success', 'Rent terms saved.')
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Unable to save rent terms.')
+    } finally { setTermsBusy(false) }
+  }
+
+  async function uploadLeaseDocument() {
+    if (!tenantDetail || !documentFile || documentBusy) return
+    setDocumentBusy(true)
+    try {
+      const body = new FormData()
+      body.set('tenantId', tenantDetail.id)
+      body.set('title', documentTitle)
+      body.set('file', documentFile)
+      const response = await fetch('/api/tenant-documents', { method: 'POST', body })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to upload document.')
+      showToast('success', 'Lease document uploaded for the tenant.')
+      setDocumentFile(null)
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Unable to upload document.')
+    } finally { setDocumentBusy(false) }
+  }
 
   async function handleAdd() {
     if (!form.name || !form.unitId) { showToast('error', 'Name and unit are required'); return }
@@ -168,6 +233,23 @@ export default function TenantsPage() {
               <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{p.date}</span>
             </div>
           ))}
+          <div className="mt-6 pt-5" style={{ borderTop: '1px solid var(--border-light)' }}>
+            <p className="text-xs font-bold mb-3" style={{ color: 'var(--text-primary)' }}>Rent due date and late fee</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="field"><label className="field-label">Rent due day (1–28)</label><input type="number" min="1" max="28" className="field-input" placeholder="Not set" value={rentTerms.dueDay} onChange={e => setRentTerms(v => ({ ...v, dueDay: e.target.value }))} /></div>
+              <div className="field"><label className="field-label">Grace days</label><input type="number" min="0" max="60" className="field-input" value={rentTerms.graceDays} onChange={e => setRentTerms(v => ({ ...v, graceDays: e.target.value }))} /></div>
+              <div className="field"><label className="field-label">Late fee amount</label><input type="number" min="0" step="0.01" className="field-input" placeholder="Not set" value={rentTerms.lateFeeAmount} onChange={e => setRentTerms(v => ({ ...v, lateFeeAmount: e.target.value }))} /></div>
+              <div className="field"><label className="field-label">Late fee type</label><select className="field-select" value={rentTerms.lateFeeType} onChange={e => setRentTerms(v => ({ ...v, lateFeeType: e.target.value }))}><option value="fixed">Fixed ZMW</option><option value="percentage">Percentage</option></select></div>
+            </div>
+            <p className="text-[10px] mb-3" style={{ color: 'var(--text-muted)' }}>Leave the due day or fee blank if it does not apply. Fees are displayed as calculated estimates; the system does not automatically charge tenants.</p>
+            <button className="btn-primary btn" disabled={termsBusy} onClick={saveRentTerms}>{termsBusy ? 'Saving…' : 'Save rent terms'}</button>
+          </div>
+          <div className="mt-6 pt-5" style={{ borderTop: '1px solid var(--border-light)' }}>
+            <p className="text-xs font-bold mb-3" style={{ color: 'var(--text-primary)' }}>Lease documents</p>
+            <div className="field mb-3"><label className="field-label">Document title</label><input className="field-input" value={documentTitle} onChange={e => setDocumentTitle(e.target.value)} /></div>
+            <div className="field mb-3"><label className="field-label">PDF file (max 10 MB)</label><input type="file" accept="application/pdf,.pdf" onChange={e => setDocumentFile(e.target.files?.[0] ?? null)} /></div>
+            <button className="btn-primary btn" disabled={!documentFile || documentBusy} onClick={uploadLeaseDocument}>{documentBusy ? 'Uploading…' : 'Upload lease PDF'}</button>
+          </div>
         </Modal>
       )}
 
