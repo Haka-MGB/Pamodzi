@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import type { NextRequest } from 'next/server'
 import { fail, ok, requireSameOrigin, requireUserId } from '@/lib/server/http'
 import { db } from '@/lib/server/tenant'
+import { notifyTenant } from '@/lib/server/tenant-features'
 import { cleanText } from '@/lib/server/validation'
 
 export async function GET(request: NextRequest) {
@@ -42,6 +43,12 @@ export async function POST(request: NextRequest) {
   if (error) {
     await s.storage.from('tenant-documents').remove([path])
     return fail('Unable to save the document record.', 500)
+  }
+  const { data: links } = await s.from('tenant_links').select('id, account_id')
+    .eq('owner_id', ownerId).eq('tenant_id', tenantId).eq('status', 'approved')
+  for (const link of links ?? []) {
+    try { await notifyTenant(link.account_id, link.id, 'document', 'New tenancy document', `Your landlord uploaded: ${title}.`) }
+    catch (error) { console.error('Tenant document notification failed', error) }
   }
   return ok({ success: true, id }, { status: 201 })
 }
