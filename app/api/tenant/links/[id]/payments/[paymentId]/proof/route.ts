@@ -32,5 +32,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await s.storage.from('tenant-uploads').remove([path])
     return fail('Unable to save payment proof.', 500)
   }
+  const now = new Date().toISOString()
+  const { error: notificationError } = await s.from('notifications').insert({
+    id: `n_${crypto.randomUUID()}`, owner_id: found.tenant.owner_id, type: 'info',
+    title: 'Tenant attached payment proof',
+    message: `${found.tenant.name} uploaded proof for a pending payment.`,
+    time: 'Just now', read: false, link: '/payments',
+    created_at: now, updated_at: now,
+  })
+  if (notificationError) console.error('Landlord proof notification failed', notificationError)
   return ok({ success: true }, { status: 201 })
 }
