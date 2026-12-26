@@ -277,7 +277,7 @@ export default function PaymentsPage() {
           <span className="panel-title">All transactions</span>
           <div className="flex items-center gap-2 flex-wrap ml-auto">
             {/* Status filter pills */}
-            {['all','paid','pending','overdue'].map(s => (
+            {['all','paid','pending','overdue','rejected'].map(s => (
               <button key={s} onClick={() => setStatusFilter(s)}
                 className={`text-xs px-3 py-1.5 rounded-full font-semibold cursor-pointer transition-all border ${statusFilter === s ? 'border-transparent text-white' : 'border-[var(--border-light)] text-[var(--text-secondary)]'}`}
                 style={{ background: statusFilter === s ? 'var(--accent-primary)' : 'transparent' }}>
@@ -316,6 +316,8 @@ export default function PaymentsPage() {
                         <div className="flex items-center gap-2"><button className="btn btn-sm" onClick={() => viewPaymentProof(p.id)}>Proof</button><button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button><button className="btn btn-sm" onClick={() => { setRejectId(p.id); setRejectReason('') }}>Reject</button></div>
                       ) : p.status === 'overdue' ? (
                         <button className="btn btn-sm" disabled title="Reminder delivery is not configured">Reminder unavailable</button>
+                      ) : p.status === 'rejected' ? (
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Rejected</span>
                       ) : (
                         <button className="btn btn-sm" onClick={() => downloadReceipt(p.id)}>Receipt</button>
                       )}
