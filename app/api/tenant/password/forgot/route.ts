@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   if (account) {
     try {
       const token = await createTenantActionToken(account.id, 'reset_password', 3600)
-      await sendTenantActionEmail({ email: account.email, name: account.name, purpose: 'reset_password', token, baseUrl: request.nextUrl.origin })
+      await sendTenantActionEmail({ email: account.email, name: account.name, purpose: 'reset_password', token })
     } catch {
       return fail('Password reset email is temporarily unavailable. Try again later.', 503)
     }
