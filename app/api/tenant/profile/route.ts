@@ -27,7 +27,7 @@ export async function PATCH(request: NextRequest) {
   }).eq('id', account.id)
   if (error) return fail('Unable to update your profile.', error.code === '23505' ? 409 : 500)
   if (emailChanged) {
-    const token = await createTenantActionToken(account.id, 'verify_email', 3600)
+    const token = await createTenantActionToken(account.id, 'verify_email', 3600, email)
     try { await sendTenantActionEmail({ email, name, purpose: 'verify_email', token, baseUrl: request.nextUrl.origin }) }
     catch { return fail('Profile saved, but the verification email could not be sent. Request another verification email.', 503) }
   }
