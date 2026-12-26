@@ -26,5 +26,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     icon: 'wrench', created_at: now, updated_at: now,
   })
   if (error) return error.code === '23505' ? fail('You already sent this report today.', 409) : fail('Unable to send the report.', 500)
+  const { error: notificationError } = await s.from('notifications').insert({
+    id: `n_${crypto.randomUUID()}`, owner_id: t.owner_id,
+    type: priority === 'urgent' || priority === 'high' ? 'warning' : 'info',
+    title: 'New tenant maintenance request',
+    message: `${t.name}: ${title}`,
+    time: 'Just now', read: false, link: '/maintenance',
+    created_at: now, updated_at: now,
+  })
+  if (notificationError) console.error('Landlord maintenance notification failed', notificationError)
   return ok({ success: true, issueId }, { status: 201 })
 }
