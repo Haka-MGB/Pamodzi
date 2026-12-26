@@ -1,22 +1,65 @@
-# Tenant app support
+# Pamodzi Tenant App integration
 
-Backend and landlord screen for https://github.com/Haka-MGB/Pamodzi-Tenant.
+The Flutter tenant app at https://github.com/Haka-MGB/Pamodzi-Tenant uses this
+repository as its only backend. Tenant requests use signed `tn.` bearer tokens;
+landlord requests continue to use the existing landlord session cookie. The
+Supabase service-role key remains server-side.
 
-## To switch it on
-1. Back up the database, then run `scripts/tenant-app-tables.sql` in the Supabase
-   SQL Editor. It only adds new tables and one function.
-2. Deploy this branch. No new environment variables are needed.
-3. Build the tenant app with the deployed https address.
+## Tenant feature migration
 
-## How connecting works
-The landlord shares one code (Tenant app page). A tenant creates an account and
-enters it. The landlord approves and picks the tenant record, or rejects.
-"End connection" leaves the tenant read-only access to earlier records.
+1. Back up the Supabase database.
+2. Apply `scripts/tenant-app-tables.sql` if the original tenant integration
+   tables have not yet been installed.
+3. Apply `scripts/tenant-features-2026-12.sql` once the original tables exist.
+   This migration adds email tokens, tenant notifications, private storage
+   buckets, document metadata, payment/repair attachment columns, and
+   configurable rent terms. It is additive and idempotent, but still requires
+   review and a backup before execution.
+4. Configure `RESEND_API_KEY` and `PAMODZI_EMAIL_FROM` using a verified sender
+   domain. Do not commit real secrets.
+5. Deploy the landlord API branch, then build the Flutter app with
+   `--dart-define=API_URL=https://your-deployed-host`.
 
-## Testing
-`tests/integration/tenant-flow.mjs` runs 23 end-to-end checks. It creates test
-accounts, so point it only at a disposable database.
+## Implemented tenant workflows
 
-## Not included
-Forgot password and email verification, notifications, proof uploads, rejecting
-payments, late fees. Deleting a tenant or property still erases payment history.
+- Account registration now requires email verification; sign-in re-sends a
+  verification link when the account is not verified.
+- Password reset by email, signed-in password changes, and profile updates.
+- Landlord connection approval/rejection/end events appear in the tenant inbox.
+- Tenant payment proof and repair photo uploads use private Supabase Storage.
+- Landlords can view private payment proof and repair photos through short-lived
+  signed URLs, reject pending payments with a reason, and notify tenants.
+- Confirmed payments produce tenant in-app notifications.
+- Landlords can upload private PDF lease documents for a tenant.
+- Rent due day, grace period and late-fee terms are configurable per tenant.
+  The tenant app displays estimated arrears and late fees; it does not
+  automatically charge them.
+- Tenants can view tenancy documents, upload evidence, see rejection reasons,
+  receive notifications, and create PDF receipts for confirmed payments.
+
+## Security and data rules
+
+- The tenant app must never connect directly to Supabase.
+- Tenant records are always scoped by account, landlord, and linked tenant.
+- Uploads are private; the API returns short-lived signed URLs only after
+  checking the tenant-link or landlord ownership.
+- A tenant can upload payment proof only to a pending payment belonging to
+  that tenancy. Repair photos are similarly scoped.
+- Ended tenancies remain read-only and only expose records created before the
+  connection ended.
+- A late fee is only calculated when the landlord has explicitly configured
+  due-day and fee terms. No fee is invented by the app.
+
+## Verification still required
+
+The code changes have not yet been validated by a successful full CI run or
+end-to-end test against a disposable Supabase project. Before production:
+- run landlord lint, typecheck, unit/integration tests and build;
+- run Flutter format, analyze, tests and Android build;
+- apply both SQL files to a disposable Supabase database and test idempotency;
+- test email delivery with a verified sender;
+- test upload size/type restrictions and signed-URL expiry;
+- test multi-landlord isolation, rejected payment, late-fee boundaries,
+  ended-tenancy read-only access, and poor-network recovery.
+
+Never apply these SQL files to production as part of a code deployment.
