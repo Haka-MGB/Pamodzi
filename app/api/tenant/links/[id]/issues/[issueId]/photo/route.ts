@@ -11,6 +11,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id, issueId } = await params
   const found = await findLink(account.id, id)
   if (!found || found.link.status !== 'approved') return fail('You cannot attach a photo to this tenancy.', 403)
+  const contentLength = Number(request.headers.get('content-length') ?? 0)
+  if (contentLength > 5.5 * 1024 * 1024) return fail('Upload must be no larger than 5 MB.')
   let form: FormData
   try { form = await request.formData() } catch { return fail('Choose a valid image.') }
   const file = form.get('file')
