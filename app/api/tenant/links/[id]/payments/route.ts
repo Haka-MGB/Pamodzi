@@ -48,5 +48,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (txn) await s.from('tenant_payment_txns').delete().eq('owner_id', t.owner_id).eq('txn', txn)
     return fail('Unable to submit payment.', 500)
   }
+  const { error: notificationError } = await s.from('notifications').insert({
+    id: `n_${crypto.randomUUID()}`, owner_id: t.owner_id, type: 'info',
+    title: 'Tenant submitted a payment',
+    message: `${t.name} submitted K${amount.toFixed(2)} for ${period}.`,
+    time: 'Just now', read: false, link: '/payments',
+    created_at: now, updated_at: now,
+  })
+  if (notificationError) console.error('Landlord payment notification failed', notificationError)
   return ok({ success: true, paymentId }, { status: 201 })
 }
