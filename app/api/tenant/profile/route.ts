@@ -19,7 +19,7 @@ export async function PATCH(request: NextRequest) {
     if (existing) return fail('That email is already in use.', 409)
   }
   const { error } = await s.from('tenant_accounts').update({
-    name, phone, email, ...(emailChanged ? { email_verified_at: null } : {}),
+    name, phone, ...(emailChanged ? { pending_email: email } : {}),
     updated_at: new Date().toISOString(),
   }).eq('id', account.id)
   if (error) return fail('Unable to update your profile.', error.code === '23505' ? 409 : 500)
