@@ -45,6 +45,17 @@ export default function MaintenancePage() {
 
   const updatingIssue = issues.find(i => i.id === updateId)
 
+  async function viewTenantPhoto(issueId: string) {
+    try {
+      const response = await fetch(`/api/issues/${issueId}/photo`, { cache: 'no-store' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to open photo.')
+      window.open(data.url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Unable to open photo.')
+    }
+  }
+
   async function handleStatusUpdate() {
     if (!updateId) return
     if (!window.confirm(`Save this work order status as ${newStatus}?`)) return
@@ -141,6 +152,7 @@ export default function MaintenancePage() {
               </div>
             </div>
             <div className="flex gap-2 items-start flex-shrink-0">
+              <button className="btn btn-sm" onClick={() => viewTenantPhoto(issue.id)}>Photo</button>
               <button className="btn btn-sm" onClick={() => { setUpdateId(issue.id); setNewStatus(issue.status) }}>Update status</button>
               <button className="btn-primary btn btn-sm" onClick={() => showToast('info', 'Assigning contractor…')}>Assign</button>
             </div>
