@@ -15,9 +15,11 @@ export async function PATCH(request: NextRequest) {
   const s = await db()
   const emailChanged = email !== account.email
   if (emailChanged) {
-    const { data: existing } = await s.from('tenant_accounts').select('id').neq('id', account.id)
-      .or(`email.eq.${email},pending_email.eq.${email}`).maybeSingle()
-    if (existing) return fail('That email is already in use or awaiting verification.', 409)
+    const [currentEmail, pendingEmail] = await Promise.all([
+      s.from('tenant_accounts').select('id').eq('email', email).neq('id', account.id).maybeSingle(),
+      s.from('tenant_accounts').select('id').eq('pending_email', email).neq('id', account.id).maybeSingle(),
+    ])
+    if (currentEmail.data || pendingEmail.data) return fail('That email is already in use or awaiting verification.', 409)
   }
   const { error } = await s.from('tenant_accounts').update({
     name, phone, ...(emailChanged ? { pending_email: email } : {}),
