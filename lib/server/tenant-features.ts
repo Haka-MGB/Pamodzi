@@ -44,13 +44,14 @@ export async function consumeTenantActionToken(token: string, purpose: TenantTok
 }
 
 export async function sendTenantActionEmail(input: {
-  email: string; name: string; purpose: TenantTokenPurpose; token: string; baseUrl: string;
+  email: string; name: string; purpose: TenantTokenPurpose; token: string;
 }) {
   const key = process.env.RESEND_API_KEY
   const from = process.env.PAMODZI_EMAIL_FROM
-  if (!key || !from) throw new Error('Email delivery is not configured.')
+  const baseUrl = process.env.PAMODZI_APP_URL
+  if (!key || !from || !baseUrl || !baseUrl.startsWith('https://')) throw new Error('Email delivery is not configured with a valid HTTPS app URL.')
   const path = input.purpose === 'verify_email' ? '/api/tenant/verify-email' : '/api/tenant/password/reset'
-  const url = `${input.baseUrl.replace(/\/$/, '')}${path}?token=${encodeURIComponent(input.token)}`
+  const url = `${baseUrl.replace(/\/$/, '')}${path}?token=${encodeURIComponent(input.token)}`
   const subject = input.purpose === 'verify_email' ? 'Verify your Pamodzi account' : 'Reset your Pamodzi password'
   const action = input.purpose === 'verify_email' ? 'Verify email address' : 'Continue to password reset'
   const html = `<p>Hello ${escapeHtml(input.name)},</p><p>${subject}.</p><p><a href="${url}">${action}</a></p><p>This link expires in one hour. If you did not request this, ignore this email.</p>`
