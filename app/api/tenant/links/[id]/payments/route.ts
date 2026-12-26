@@ -38,8 +38,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const now = new Date().toISOString()
   const code = `PM-${crypto.randomBytes(5).toString('hex').toUpperCase()}`
+  const paymentId = `pay_${crypto.randomUUID()}`
   const { error } = await s.from('payments').insert({
-    id: `pay_${crypto.randomUUID()}`, owner_id: t.owner_id, tenant_id: t.id, tenant: t.name,
+    id: paymentId, owner_id: t.owner_id, tenant_id: t.id, tenant: t.name,
     unit: `${t.unit} · ${t.property_name}`, amount, method, ref: txn ? `${code} TX:${txn}` : code,
     status: 'pending', date: today(), period, created_at: now, updated_at: now,
   })
@@ -47,5 +48,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (txn) await s.from('tenant_payment_txns').delete().eq('owner_id', t.owner_id).eq('txn', txn)
     return fail('Unable to submit payment.', 500)
   }
-  return ok({ success: true }, { status: 201 })
+  return ok({ success: true, paymentId }, { status: 201 })
 }
