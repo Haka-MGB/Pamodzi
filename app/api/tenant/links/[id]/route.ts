@@ -71,7 +71,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const leaseEndDate = new Date(`${t.lease_end}T00:00:00`)
     const effectiveEnd = Number.isFinite(leaseEndDate.getTime()) && leaseEndDate < now ? leaseEndDate : now
     const end = monthStart(effectiveEnd)
-    while (cursor <= end && arrears.length < 36) {
+    while (cursor <= end && arrears.length < 240) {
       const label = monthLabel(cursor)
       const paid = money((payments.data ?? []).filter((p: any) => p.period === label && p.status === 'paid')
         .reduce((n: number, p: any) => n + Number(p.amount), 0))
