@@ -1,7 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { fail, ok } from '@/lib/server/http'
-import { allow } from '@/lib/server/tenant'
-import { requireAccount } from '@/lib/server/tenant'
+import { allow, requireAccount } from '@/lib/server/tenant'
 import { createTenantActionToken, sendTenantActionEmail } from '@/lib/server/tenant-features'
 
 export async function POST(request: NextRequest) {
