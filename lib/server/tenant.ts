@@ -29,7 +29,7 @@ export async function requireAccount(request: NextRequest) {
   let p: { accountId?: string; v?: string; exp?: number }
   try { p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) } catch { return null }
   if (!p || typeof p.accountId !== 'string' || typeof p.v !== 'string' || typeof p.exp !== 'number' || p.exp < Date.now() / 1000) return null
-  const { data: a } = await s.from('tenant_accounts').select('id, name, email, phone, password_hash, email_verified_at').eq('id', p.accountId).maybeSingle()
+  const { data: a } = await s.from('tenant_accounts').select('id, name, email, phone, password_hash, email_verified_at, pending_email').eq('id', p.accountId).maybeSingle()
   return a && a.email_verified_at && version(a.password_hash) === p.v ? a : null
 }
 
