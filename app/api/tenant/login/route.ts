@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   if (!a || !(await verifyPassword(password, a.password_hash))) return fail('Invalid email or password.', 401)
   if (!a.email_verified_at) {
     try {
-      const token = await createTenantActionToken(a.id, 'verify_email', 3600)
+      const token = await createTenantActionToken(a.id, 'verify_email', 3600, a.email)
       await sendTenantActionEmail({ email: a.email, name: a.name, purpose: 'verify_email', token, baseUrl: request.nextUrl.origin })
     } catch {
       return fail('Verify your email before signing in. Verification email delivery is temporarily unavailable.', 503)
