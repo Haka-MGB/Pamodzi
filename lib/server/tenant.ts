@@ -25,11 +25,12 @@ export async function requireAccount(request: NextRequest) {
   const expected = Buffer.from(sign(`tn.${body}`))
   const actual = Buffer.from(sig)
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null
-  const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
-  if (p.exp < Date.now() / 1000) return null
   const s = await db()
-  const { data: a } = await s.from('tenant_accounts').select('id, name, email, phone, password_hash').eq('id', p.accountId).maybeSingle()
-  return a && version(a.password_hash) === p.v ? a : null
+  let p: { accountId?: string; v?: string; exp?: number }
+  try { p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) } catch { return null }
+  if (!p || typeof p.accountId !== 'string' || typeof p.v !== 'string' || typeof p.exp !== 'number' || p.exp < Date.now() / 1000) return null
+  const { data: a } = await s.from('tenant_accounts').select('id, name, email, phone, password_hash, email_verified_at').eq('id', p.accountId).maybeSingle()
+  return a && a.email_verified_at && version(a.password_hash) === p.v ? a : null
 }
 
 // A link is only usable by its own account, and only after approval.
