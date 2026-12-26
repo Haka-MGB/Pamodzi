@@ -2,6 +2,20 @@ import type { NextRequest } from 'next/server'
 import { fail, ok, readJson, requireSameOrigin, requireUserId } from '@/lib/server/http'
 import { db } from '@/lib/server/tenant'
 
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const ownerId = await requireUserId()
+  if (!ownerId) return fail('Authentication required.', 401)
+  const s = await db()
+  const tenantId = (await params).id
+  const { data: tenant } = await s.from('tenants').select('id').eq('id', tenantId).eq('owner_id', ownerId).maybeSingle()
+  if (!tenant) return fail('Tenant not found.', 404)
+  const { data, error } = await s.from('tenant_rent_terms').select('due_day, grace_days, late_fee_amount, late_fee_type')
+    .eq('tenant_id', tenantId).eq('owner_id', ownerId).maybeSingle()
+  if (error) return fail('Unable to load rent terms.', 500)
+  return ok({ dueDay: data?.due_day ?? null, graceDays: data?.grace_days ?? 0,
+    lateFeeAmount: data?.late_fee_amount ?? null, lateFeeType: data?.late_fee_type ?? null })
+}
+
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!requireSameOrigin(request)) return fail('Invalid request origin.', 403)
   const ownerId = await requireUserId()
