@@ -24,10 +24,12 @@ CREATE TABLE IF NOT EXISTS public.tenant_account_tokens (
   account_id TEXT NOT NULL REFERENCES public.tenant_accounts(id) ON DELETE CASCADE,
   purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'reset_password')),
   token_hash TEXT NOT NULL UNIQUE,
+  target_email TEXT,
   expires_at TIMESTAMPTZ NOT NULL,
   consumed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE public.tenant_account_tokens ADD COLUMN IF NOT EXISTS target_email TEXT;
 CREATE INDEX IF NOT EXISTS tenant_account_tokens_account_purpose
   ON public.tenant_account_tokens(account_id, purpose, created_at DESC);
 
