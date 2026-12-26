@@ -18,12 +18,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const now = new Date().toISOString()
   const s = await db()
+  const issueId = `i_${crypto.randomUUID()}`
   const { error } = await s.from('issues').insert({
-    id: `i_${crypto.randomUUID()}`, owner_id: t.owner_id, tenant_id: t.id, tenant: t.name,
+    id: issueId, owner_id: t.owner_id, tenant_id: t.id, tenant: t.name,
     unit: `${t.unit} · ${t.property_name}`, title, description: cleanText(b?.description, 1000),
     category: cleanText(b?.category, 80) || 'General', priority, status: 'open', date: today(),
     icon: 'wrench', created_at: now, updated_at: now,
   })
   if (error) return error.code === '23505' ? fail('You already sent this report today.', 409) : fail('Unable to send the report.', 500)
-  return ok({ success: true }, { status: 201 })
+  return ok({ success: true, issueId }, { status: 201 })
 }
