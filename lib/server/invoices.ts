@@ -151,7 +151,6 @@ export async function loadTenantInvoices(db: Db, ownerId: string, tenantId: stri
   const { data, error } = await db.from('rent_invoices')
     .select('id, period, due_date, currency, rent_minor, total_minor, status, notes, late_fee_minor, cancellation_reason, issued_at, created_at')
     .eq('owner_id', ownerId).eq('tenant_id', tenantId)
-    .neq('status', 'cancelled')
     .order('created_at', { ascending: false })
     .limit(60)
   if (error) throw new Error('Unable to load invoices.')

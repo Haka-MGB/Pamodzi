@@ -72,7 +72,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }))
 
   const period = periodLabel()
-  const currentInvoice = invoices.find(invoice => invoice.period === period) ?? null
+  const currentInvoice = invoices.find(invoice => invoice.period === period && invoice.status !== 'cancelled') ?? null
 
   // Arrears: invoice periods use invoice balances and recorded late fees; older
   // periods without an invoice fall back to the ledger calculation.

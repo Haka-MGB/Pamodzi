@@ -48,10 +48,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         rejected_at: now, updated_at: now,
       }).eq('id', payment.id).eq('owner_id', ownerId).eq('status', 'pending')
     }
-    const { error: cancelError } = await s.from('rent_invoices').update({
+    const { data: cancelUpdated, error: cancelError } = await s.from('rent_invoices').update({
       status: 'cancelled', cancellation_reason: reason, cancelled_at: now, updated_at: now,
-    }).eq('id', invoiceId).eq('owner_id', ownerId).in('status', ['pending', 'partial', 'overdue'])
+    }).eq('id', invoiceId).eq('owner_id', ownerId).in('status', ['pending', 'partial', 'overdue']).select('id')
     if (cancelError) return fail('Unable to cancel the invoice.', 500)
+    if (!cancelUpdated?.length) return fail('This invoice can no longer be cancelled. Refresh and try again.', 409)
     await notifyTenantLinks(
       s, ownerId, invoice.tenant_id, 'invoice', 'Invoice cancelled',
       `Your ${invoice.period} invoice was cancelled. Reason: ${reason}`,
@@ -72,13 +73,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { data: activity } = await s.from('payments').select('id')
     .eq('invoice_id', invoiceId).in('status', ['pending', 'paid', 'rejected']).limit(1)
   if ((activity ?? []).length) return fail('Only invoices without payment submissions can be edited.', 409)
+  if (!['pending', 'partial', 'overdue'].includes(invoice.status)) {
+    return fail('Only unpaid invoices can be edited.', 409)
+  }
   const totalMinor = items.reduce((sum, item) => sum + item.amountMinor, 0)
   const dueDate = typeof body.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dueDate) ? body.dueDate : null
   const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 500) : ''
-  const { error: updateError } = await s.from('rent_invoices').update({
+  const { data: editUpdated, error: updateError } = await s.from('rent_invoices').update({
     total_minor: totalMinor, due_date: dueDate, notes, updated_at: now,
-  }).eq('id', invoiceId).eq('owner_id', ownerId).eq('status', 'pending')
+  }).eq('id', invoiceId).eq('owner_id', ownerId).in('status', ['pending', 'partial', 'overdue']).select('id')
   if (updateError) return fail('Unable to save the invoice.', 500)
+  if (!editUpdated?.length) return fail('This invoice can no longer be edited. Refresh and try again.', 409)
   await s.from('rent_invoice_items').delete().eq('invoice_id', invoiceId)
   const rows = items.map((item, position) => ({
     id: `invit_${crypto.randomUUID()}`, invoice_id: invoiceId,
