@@ -227,6 +227,11 @@ export type Database = {
           period: string
           created_at: string
           updated_at: string
+          invoice_id?: string | null
+          confirmed_amount?: number | null
+          proof_path?: string | null
+          rejection_reason?: string | null
+          rejected_at?: string | null
         }
         Insert: {
           id?: string
@@ -242,6 +247,8 @@ export type Database = {
           period: string
           created_at?: string
           updated_at?: string
+          invoice_id?: string | null
+          confirmed_amount?: number | null
         }
         Update: {
           id?: string
@@ -316,6 +323,7 @@ export type Database = {
           icon: string
           created_at: string
           updated_at: string
+          photo_path?: string | null
         }
         Insert: {
           id?: string

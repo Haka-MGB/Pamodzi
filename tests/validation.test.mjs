@@ -12,6 +12,10 @@ import {
   parseTenantUpdates,
   parseUnit,
   parseUnitUpdates,
+  parseInvoiceInput,
+  invoiceRentLineError,
+  parsePaymentDestination,
+  normalizeZmMobile,
 } from '../lib/server/validation.ts'
 
 test('registration normalizes email and phone', () => {
@@ -152,4 +156,68 @@ test('maintenance issue enums and empty updates are rejected', () => {
   assert.equal(parseIssueUpdates({}), null)
   assert.equal(parseIssueUpdates({ status: 'invalid' }), null)
   assert.deepEqual(parseIssueUpdates({ status: 'resolved' }), { status: 'resolved' })
+})
+
+test('invoice totals are computed server-side and rent lines must match configured rent', () => {
+  const body = {
+    tenantId: 't1',
+    period: 'January 2027',
+    dueDate: '2027-01-05',
+    notes: 'Includes water',
+    items: [
+      { description: 'Monthly rent', amountMinor: 250000 },
+      { description: 'Water', amountMinor: 2500 },
+    ],
+  }
+  const invoice = parseInvoiceInput(body)
+  assert.ok(invoice)
+  assert.equal(invoice.totalMinor, 252500)
+  assert.equal(invoiceRentLineError(invoice.items, 250000), null)
+  assert.ok(invoiceRentLineError(invoice.items, 249900), 'mismatched rent line is accepted')
+  assert.equal(invoiceRentLineError([{ description: 'Water', amountMinor: 100 }], 250000), null)
+  assert.equal(parseInvoiceInput({ ...body, period: 'Jan 2027' }), null)
+  assert.equal(parseInvoiceInput({ ...body, items: [] }), null)
+  assert.equal(parseInvoiceInput({ ...body, tenantId: '' }), null)
+  assert.equal(parseInvoiceInput({ ...body, items: [{ description: 'Only', amountMinor: 1.5 }] }), null)
+  assert.equal(parseInvoiceInput(null), null)
+})
+
+test('Zambian mobile numbers normalise and reject bad prefixes', () => {
+  assert.equal(normalizeZmMobile('0971234567'), '+260971234567')
+  assert.equal(normalizeZmMobile('+260 96 123 4567'), '+260961234567')
+  assert.equal(normalizeZmMobile('260771234567'), '+260771234567')
+  assert.equal(normalizeZmMobile('0941234567'), null)
+  assert.equal(normalizeZmMobile('097123456'), null)
+  assert.equal(normalizeZmMobile('not-a-number'), null)
+})
+
+test('payment destinations validate provider, number and type together', () => {
+  assert.deepEqual(parsePaymentDestination({
+    type: 'manual', provider: 'MTN MoMo', accountName: 'Landlord Co',
+    accountNumber: '0961234567', instructions: 'Use your invoice number',
+  }), {
+    type: 'manual', provider: 'MTN MoMo', accountName: 'Landlord Co',
+    accountNumber: '+260961234567', instructions: 'Use your invoice number',
+  })
+  assert.equal(parsePaymentDestination({
+    type: 'manual', provider: 'Airtel Money', accountName: 'Landlord Co',
+    accountNumber: '0961234567',
+  }), null)
+  assert.equal(parsePaymentDestination({
+    type: 'automated', provider: 'Bank Transfer', accountName: 'Landlord Co',
+    accountNumber: '0123456789',
+  }), null)
+  assert.equal(parsePaymentDestination({
+    type: 'automated', provider: 'Airtel Money', accountName: 'Landlord Co',
+    accountNumber: '0971234567',
+  }).type, 'automated')
+  assert.ok(parsePaymentDestination({
+    type: 'manual', provider: 'Bank', accountName: 'Landlord Co',
+    accountNumber: '0103456789012',
+  }))
+  assert.equal(parsePaymentDestination({
+    type: 'manual', provider: 'Bank', accountName: 'Landlord Co',
+    accountNumber: 'ab',
+  }), null)
+  assert.equal(parsePaymentDestination(null), null)
 })

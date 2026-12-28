@@ -174,6 +174,11 @@ CREATE INDEX IF NOT EXISTS idx_revenue_data_owner_id ON public.revenue_data(owne
 -- No demo account seed. Users are created through the app registration flow.
 -- This keeps the database clean and production-safe.
 
+-- Tenant accounts, connections, invoices and payment destinations are created by
+-- supabase/migrations/202612280001_rent_invoices_and_payment_destinations.sql.
+-- Apply that migration after this file on fresh installs; it is additive and
+-- idempotent on databases that already have the tables above.
+
 
 -- Keep configured property capacity separate from the number of units created.
 -- Capacity is enforced in PostgreSQL so concurrent requests cannot exceed it.

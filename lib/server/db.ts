@@ -101,12 +101,16 @@ function paymentFromDb(row: DbPayment): Payment {
     tenantId: row.tenant_id,
     tenant: row.tenant,
     unit: row.unit,
-    amount: row.amount,
+    amount: Number(row.amount),
     method: row.method,
     ref: row.ref,
     status: row.status as Payment['status'],
     date: row.date,
     period: row.period,
+    rejectionReason: row.rejection_reason ?? undefined,
+    invoiceId: row.invoice_id ?? undefined,
+    confirmedAmount: row.confirmed_amount != null ? Number(row.confirmed_amount) : undefined,
+    hasProof: Boolean(row.proof_path),
   }
 }
 

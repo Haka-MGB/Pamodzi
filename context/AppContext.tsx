@@ -24,7 +24,7 @@ interface AppContextValue {
   revenueData: RevenueDataPoint[]
 
   // Mutations
-  confirmPayment: (id: string) => Promise<void>
+  confirmPayment: (id: string, confirmedAmount?: number) => Promise<void>
   rejectPayment: (id: string, reason: string) => Promise<void>
   addProperty: (p: Omit<Property, 'id'>) => Promise<void>
   addPayment: (p: Omit<Payment, 'id'>) => Promise<void>
@@ -336,9 +336,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRevenueData([])
   }, [])
 
-  const confirmPayment = useCallback(async (id: string) => {
-    const payment = requireApiItem(await apiPatch<Payment>(`/api/payments/${id}/confirm`), isPayment, 'Unable to confirm payment.')
-    setPayments(prev => prev.map(p => p.id === id ? payment : p))
+  const confirmPayment = useCallback(async (id: string, confirmedAmount?: number) => {
+    const payment = requireApiItem(
+      await apiPatch<Payment>(`/api/payments/${id}/confirm`, confirmedAmount ? { confirmedAmount } : {}),
+      isPayment, 'Unable to confirm payment.')
+    setPayments(prev => prev.map(p => p.id === id ? { ...p, ...payment } : p))
   }, [])
 
   const rejectPayment = useCallback(async (id: string, reason: string) => {

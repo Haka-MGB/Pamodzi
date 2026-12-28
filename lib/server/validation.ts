@@ -329,3 +329,120 @@ function isOneOf<T extends readonly string[]>(value: unknown, allowed: T): value
   return typeof value === 'string' && allowed.includes(value as T[number])
 }
 
+// ─── Invoices and landlord payment destinations ─────────────────────────────
+export interface InvoiceItemInput {
+  description: string
+  amountMinor: number
+}
+export interface InvoiceInput {
+  tenantId: string
+  period: string
+  dueDate: string | null
+  notes: string
+  items: InvoiceItemInput[]
+  totalMinor: number
+}
+const MAX_INVOICE_MINOR = 100_000_000_00
+export function parseInvoiceItems(value: unknown): InvoiceItemInput[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) return null
+  const items: InvoiceItemInput[] = []
+  for (const entry of value) {
+    const record = (entry ?? {}) as Record<string, unknown>
+    const description = cleanText(record.description, 120)
+    const amountMinor = Number(record.amountMinor ?? record.amount)
+    if (!description || !Number.isSafeInteger(amountMinor) || amountMinor < 0) return null
+    items.push({ description, amountMinor })
+  }
+  const totalMinor = items.reduce((sum, item) => sum + item.amountMinor, 0)
+  if (!Number.isSafeInteger(totalMinor) || totalMinor <= 0 || totalMinor > MAX_INVOICE_MINOR) return null
+  return items
+}
+const PERIOD_PATTERN = /^(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}$/
+export function parseInvoiceInput(value: Record<string, unknown> | null): InvoiceInput | null {
+  if (!value) return null
+  const tenantId = cleanText(value.tenantId, 60)
+  const period = cleanText(value.period, 40)
+  const dueDate = typeof value.dueDate === 'string' && isDateOnly(value.dueDate) ? value.dueDate : null
+  const notes = cleanText(value.notes, 500)
+  const items = parseInvoiceItems(value.items)
+  if (!tenantId || !PERIOD_PATTERN.test(period) || !items) return null
+  return {
+    tenantId, period, dueDate, notes, items,
+    totalMinor: items.reduce((sum, item) => sum + item.amountMinor, 0),
+  }
+}
+// The rent line may be worded freely, but its amount must equal the tenant's
+// configured rent. Other lines are additional charges and are not constrained.
+const RENT_LINE = /^(monthly\s+)?rent(\s+for\s+[a-z]+\s+\d{4})?$/i
+export function invoiceRentLineError(items: InvoiceItemInput[], rentMinor: number): string | null {
+  const rentLine = items.find(item => RENT_LINE.test(item.description.trim()))
+  if (!rentLine) return null
+  return rentLine.amountMinor === rentMinor
+    ? null
+    : `The rent line must match the tenant's configured rent of K ${(rentMinor / 100).toFixed(2)}.`
+}
+export function invoiceItemsTotalMinor(items: InvoiceItemInput[]) {
+  return items.reduce((sum, item) => sum + item.amountMinor, 0)
+}
+
+export type PaymentDestinationInput = {
+  type: 'manual' | 'automated'
+  provider: string
+  accountName: string
+  accountNumber: string
+  instructions: string
+}
+const MOBILE_PROVIDERS: Record<string, string[]> = {
+  'Airtel Money': ['97', '77'],
+  'MTN MoMo': ['96', '76', '75'],
+  'Zamtel Kwacha': ['95', '75'],
+}
+const BANK_PROVIDERS = ['Bank Transfer', 'Direct Deposit', 'Bank', 'Cash']
+// Canonical Zambian mobile number: +260 followed by nine digits starting with
+// one of the national mobile prefixes (95, 96, 97, 75, 76, 77).
+export function normalizeZmMobile(value: unknown): string | null {
+  const raw = typeof value === 'string' ? value.replace(/[\s()\-.]/g, '') : ''
+  if (!raw) return null
+  let digits = raw.replace(/^\+/, '')
+  if (/^260\d{9}$/.test(digits)) digits = digits.slice(3)
+  else if (/^0\d{9}$/.test(digits)) digits = digits.slice(1)
+  else return null
+  if (!/^(95|96|97|75|76|77)\d{7}$/.test(digits)) return null
+  return `+260${digits}`
+}
+export function normalizeBankAccount(value: unknown): string | null {
+  const raw = typeof value === 'string' ? value.replace(/\s+/g, '') : ''
+  if (!/^[A-Za-z0-9\-/]{4,34}$/.test(raw)) return null
+  if ((raw.match(/\d/g) ?? []).length < 4) return null
+  return raw
+}
+export function parsePaymentDestination(value: Record<string, unknown> | null): PaymentDestinationInput | null {
+  if (!value) return null
+  const type = value.type === 'automated' ? 'automated' : 'manual'
+  const provider = cleanText(value.provider, 60)
+  const accountName = cleanText(value.accountName, 100)
+  const instructions = cleanText(value.instructions, 300)
+  let accountNumber = ''
+  if (!provider || !accountName) return null
+  const isMobile = provider in MOBILE_PROVIDERS
+  const isBank = BANK_PROVIDERS.includes(provider)
+  if (!isMobile && !isBank) return null
+  if (isBank) {
+    if (provider === 'Cash') {
+      accountNumber = cleanText(value.accountNumber, 60)
+    } else {
+      const normalized = normalizeBankAccount(value.accountNumber)
+      if (!normalized) return null
+      accountNumber = normalized
+    }
+    if (type === 'automated') return null
+  } else {
+    const normalized = normalizeZmMobile(value.accountNumber)
+    if (!normalized) return null
+    accountNumber = normalized
+    if (!MOBILE_PROVIDERS[provider].includes(normalized.slice(4, 6))) return null
+    if (type === 'automated' && !['Airtel Money', 'MTN MoMo'].includes(provider)) return null
+  }
+  return { type, provider, accountName, accountNumber, instructions }
+}
+

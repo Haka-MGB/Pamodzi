@@ -14,6 +14,7 @@ export default function PaymentsPage() {
   const [search,       setSearch]       = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [confirmId,    setConfirmId]    = useState<string | null>(null)
+  const [confirmAmount, setConfirmAmount] = useState('')
   const [rejectId, setRejectId] = useState<string | null>(null)
   const [rejectReason, setRejectReason] = useState('')
   const [addOpen,      setAddOpen]      = useState(false)
@@ -121,10 +122,17 @@ export default function PaymentsPage() {
 
   async function handleConfirm() {
     if (!confirmId) return
+    const trimmed = confirmAmount.trim()
+    const confirmedAmount = trimmed ? Number(trimmed) : undefined
+    if (confirmedAmount !== undefined && (!Number.isFinite(confirmedAmount) || confirmedAmount <= 0 || confirmedAmount > (confirmingPayment?.amount ?? 0))) {
+      showToast('error', 'The confirmed amount must be greater than zero and no larger than the submitted amount.')
+      return
+    }
     try {
-      await confirmPayment(confirmId)
+      await confirmPayment(confirmId, confirmedAmount)
       showToast('success', `Payment from ${confirmingPayment?.tenant} confirmed!`)
       setConfirmId(null)
+      setConfirmAmount('')
     } catch (error) {
       showToast('error', error instanceof Error ? error.message : 'Unable to confirm payment.')
     }
@@ -313,7 +321,7 @@ export default function PaymentsPage() {
                   <td>
                     <div className="flex items-center gap-2">
                       {p.status === 'pending' ? (
-                        <div className="flex items-center gap-2"><button className="btn btn-sm" onClick={() => viewPaymentProof(p.id)}>Proof</button><button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button><button className="btn btn-sm" onClick={() => { setRejectId(p.id); setRejectReason('') }}>Reject</button></div>
+                        <div className="flex items-center gap-2">{p.hasProof ? <button className="btn btn-sm" onClick={() => viewPaymentProof(p.id)}>Proof</button> : null}{p.invoiceId ? <span className="text-[10px] px-1.5 py-0.5 rounded-md" style={{ background: 'var(--bg-page)', color: 'var(--text-muted)' }}>Invoice</span> : null}<button className="btn btn-sm btn-primary" onClick={() => { setConfirmId(p.id); setConfirmAmount('') }}>Confirm</button><button className="btn btn-sm" onClick={() => { setRejectId(p.id); setRejectReason('') }}>Reject</button></div>
                       ) : p.status === 'overdue' ? (
                         <button className="btn btn-sm" disabled title="Reminder delivery is not configured">Reminder unavailable</button>
                       ) : p.status === 'rejected' ? (
@@ -332,8 +340,8 @@ export default function PaymentsPage() {
       </div>
 
       {/* Confirm Modal */}
-      <Modal open={!!confirmId} onClose={() => setConfirmId(null)} title="Confirm Payment"
-        footer={<><button className="btn" onClick={() => setConfirmId(null)}>Cancel</button><button className="btn-primary btn" onClick={handleConfirm}>Confirm payment</button></>}>
+      <Modal open={!!confirmId} onClose={() => { setConfirmId(null); setConfirmAmount('') }} title="Confirm Payment"
+        footer={<><button className="btn" onClick={() => { setConfirmId(null); setConfirmAmount('') }}>Cancel</button><button className="btn-primary btn" onClick={handleConfirm}>Confirm payment</button></>}>
         {confirmingPayment && (
           <div className="text-center py-2">
             <div className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'rgba(45,106,79,0.1)' }}>
@@ -343,6 +351,11 @@ export default function PaymentsPage() {
             <p className="text-lg font-bold">{confirmingPayment.tenant}</p>
             <p className="text-2xl font-extrabold mt-1 mb-1" style={{ color: 'var(--accent-primary)' }}>{fmtK(confirmingPayment.amount)}</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{confirmingPayment.unit} · {confirmingPayment.method} · {confirmingPayment.ref}</p>
+            <div className="field mt-4 text-left">
+              <label className="field-label">Confirmed amount (optional)</label>
+              <input type="number" min="0.01" step="0.01" max={confirmingPayment.amount} className="field-input" value={confirmAmount} onChange={e => setConfirmAmount(e.target.value)} placeholder={`Leave blank to confirm ${fmtK(confirmingPayment.amount)}`} />
+              <p className="text-[10px] mt-1" style={{ color: 'var(--text-muted)' }}>Enter a lower amount to record a partial confirmation. The linked invoice moves to partially paid, not paid, until its total is covered.</p>
+            </div>
             <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Confirming changes this payment&apos;s status to paid and sends the tenant an in-app notification.</p>
           </div>
         )}

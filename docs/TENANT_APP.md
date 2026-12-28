@@ -8,17 +8,23 @@ Supabase service-role key remains server-side.
 ## Tenant feature migration
 
 1. Back up the Supabase database.
-2. Apply `scripts/tenant-app-tables.sql` if the original tenant integration
-   tables have not yet been installed.
-3. Apply `scripts/tenant-features-2026-12.sql` once the original tables exist.
-   This migration adds email tokens, tenant notifications, private storage
-   buckets, document metadata, payment/repair attachment columns, and
-   configurable rent terms. It is additive and idempotent, but still requires
-   review and a backup before execution.
-4. Configure `PAMODZI_APP_URL` with the canonical HTTPS deployment URL,
+2. Apply `supabase/migrations/202612280001_rent_invoices_and_payment_destinations.sql`.
+   This single consolidated migration installs the tenant account, connection,
+   notification, document, rent-terms, invoice and payment-destination tables,
+   the two invoice payment functions, the private storage buckets and the
+   deny-by-default RLS posture. It is additive and idempotent, but still needs
+   review, a backup, and a rehearsal against a copy of the database first.
+   After applying it, run `scripts/verify-migration.sql` on the same copy: it
+   asserts table presence, the unique invoice-period constraint, the payments
+   to invoices foreign key, enabled RLS, function signatures and status
+   normalisation, and fails loudly if anything is missing.
+3. Configure `PAMODZI_APP_URL` with the canonical HTTPS deployment URL,
    `RESEND_API_KEY`, and `PAMODZI_EMAIL_FROM` using a verified sender domain.
    Do not derive email links from the incoming request host or commit real secrets.
-5. Deploy the landlord API branch, then build the Flutter app with
+   Set `CRON_SECRET` for the daily recurring invoice job; on disposable test
+   deployments only, `PAMODZI_AUTO_VERIFY_ACCOUNTS=true` skips tenant email
+   verification so integration flows can sign in.
+4. Deploy the landlord API branch, then build the Flutter app with
    `--dart-define=API_URL=https://your-deployed-host`.
 
 ## Implemented tenant workflows
@@ -38,6 +44,15 @@ Supabase service-role key remains server-side.
   automatically charge them.
 - Tenants can view tenancy documents, upload evidence, see rejection reasons,
   receive notifications, and create PDF receipts for confirmed payments.
+- Itemised rent invoices are visible in the tenant app with per-item charges,
+  confirmed/pending/remaining amounts and `summary.availableToSubmit`; tenants
+  submit payments against an invoice, and partial confirmations leave the
+  invoice partially paid until its total is covered.
+- Payment destinations configured by the landlord (mobile money or bank) are
+  shown beside invoices with manual or automated instructions.
+- Tenant notifications are emitted for invoice issued, invoice overdue,
+  payment confirmed, and payment rejected (with the landlord's reason);
+  landlords are notified when a tenant submits a payment or attaches proof.
 
 ## Security and data rules
 
@@ -62,7 +77,9 @@ The code changes have not yet been validated by a successful full CI run or
 end-to-end test against a disposable Supabase project. Before production:
 - run landlord lint, typecheck, unit/integration tests and build;
 - run Flutter format, analyze, tests and Android build;
-- apply both SQL files to a disposable Supabase database and test idempotency;
+- apply the consolidated migration to a disposable copy of the Supabase
+  database, then run it a second time to prove idempotency, and exercise the
+  invoice, partial-confirmation, duplicate-transaction and rejection paths;
 - test email delivery with a verified sender;
 - test upload size/type restrictions and signed-URL expiry;
 - test multi-landlord isolation, rejected payment, late-fee boundaries,

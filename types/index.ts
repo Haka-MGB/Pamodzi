@@ -71,6 +71,49 @@ export interface Payment {
   date: string
   period: string
   rejectionReason?: string
+  invoiceId?: string | null
+  confirmedAmount?: number | null
+  hasProof?: boolean
+}
+
+export type InvoiceStatus = 'pending' | 'partial' | 'paid' | 'overdue' | 'cancelled'
+export type DestinationType = 'manual' | 'automated'
+
+export interface InvoiceItem {
+  id?: string
+  description: string
+  amount: number
+}
+
+export interface InvoicePaymentSummary {
+  paymentId: string
+  amount: number
+  status: string
+  method: string
+  reference: string
+  submittedAt: string
+}
+
+export interface Invoice {
+  id: string
+  tenantId: string
+  tenantName: string
+  unit: string
+  propertyName: string
+  period: string
+  status: InvoiceStatus
+  issueDate: string | null
+  dueDate: string | null
+  totalAmount: number
+  confirmedAmount: number
+  pendingAmount: number
+  remainingAmount: number
+  lateFeeAmount: number
+  currency: string
+  notes: string
+  cancellationReason?: string | null
+  items: InvoiceItem[]
+  payments?: InvoicePaymentSummary[]
 }
 
 export interface MaintenanceIssue {

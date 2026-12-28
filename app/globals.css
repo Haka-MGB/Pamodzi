@@ -172,10 +172,15 @@
   .badge-high     { background: rgba(217,161,59,0.15); color: #B8881E; }
   .badge-medium   { background: rgba(74,144,217,0.12); color: #3A7DC3; }
   .badge-low      { background: rgba(143,154,142,0.15); color: #5A6B5E; }
+  .badge-partial  { background: rgba(217,161,59,0.18); color: #9A7514; }
+  .badge-cancelled { background: rgba(143,154,142,0.15); color: #5A6B5E; }
+  .badge-rejected { background: rgba(143,154,142,0.15); color: #5A6B5E; }
 
   /* Dark mode badge overrides */
   .dark .badge-paid, .dark .badge-resolved, .dark .badge-active { background: rgba(62,153,112,0.15); color: #5CC99A; }
   .dark .badge-pending, .dark .badge-high   { background: rgba(217,161,59,0.15); color: #E0B84A; }
+  .dark .badge-partial { background: rgba(217,161,59,0.22); color: #E0B84A; }
+  .dark .badge-cancelled, .dark .badge-rejected { background: rgba(143,154,142,0.20); color: #9FB0A4; }
   .dark .badge-overdue, .dark .badge-open, .dark .badge-urgent  { background: rgba(217,122,86,0.15); color: #E07A5F; }
   .dark .badge-in-progress, .dark .badge-medium { background: rgba(90,158,217,0.15); color: #74B3E8; }
 

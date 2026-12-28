@@ -52,6 +52,7 @@ const account = async label => {
   const email = `t-${label}-${run}@example.com`
   const r = await call('POST', '/api/tenant/register', { body: { name: `App ${label}`, email, phone: '', password: 'password123' } })
   is(r, 201)
+  if (!r.data.token) throw new Error('register returned no token; run this flow against a disposable deployment with PAMODZI_AUTO_VERIFY_ACCOUNTS=true')
   return { email, token: r.data.token }
 }
 const me = token => call('GET', '/api/tenant/me', { token })
@@ -152,6 +153,74 @@ await check('landlord sees and confirms the payment; tenant sees it confirmed', 
   is(await call('PATCH', `/api/payments/${p.id}/confirm`, { cookie: A.cookie }), 200)
   const d = (await call('GET', `/api/tenant/links/${annA}`, { token: ann.token })).data
   assert.equal(d.summary.confirmed, 500); assert.equal(d.summary.remaining, 1000)
+})
+
+// ─── Invoice flow ──────────────────────────────────────────────────────────
+const invoiceTenantId = () => A.records[1]
+let invoiceId = null
+await check('rent terms can be configured for recurring invoicing', async () => {
+  is(await call('PATCH', `/api/tenants/${invoiceTenantId()}/rent-terms`, { cookie: A.cookie, body: { dueDay: 5, graceDays: 2, lateFeeAmount: null, lateFeeType: null } }), 200)
+})
+await check('invoice rent line must match the tenant rent and totals are server-side', async () => {
+  const bad = await call('POST', '/api/invoices', { cookie: A.cookie, body: { tenantId: invoiceTenantId(), period, items: [{ description: 'Monthly rent', amountMinor: 140000 }] } })
+  is(bad, 422)
+  const noTotal = await call('POST', '/api/invoices', { cookie: A.cookie, body: { tenantId: invoiceTenantId(), period, totalMinor: 1, items: [{ description: 'Monthly rent', amountMinor: 150000 }, { description: 'Water', amountMinor: 20000 }] } })
+  is(noTotal, 201)
+  invoiceId = noTotal.data.invoiceId
+  assert.equal(noTotal.data.totalMinor, 170000)
+  is(await call('POST', '/api/invoices', { cookie: A.cookie, body: { tenantId: invoiceTenantId(), period, items: [{ description: 'Monthly rent', amountMinor: 150000 }] } }), 409)
+})
+await check('landlord payment destinations validate Zambian numbers', async () => {
+  is(await call('POST', '/api/payment-destinations', { cookie: A.cookie, body: { type: 'manual', provider: 'Airtel Money', accountName: 'Landlord', accountNumber: '0961234567', instructions: 'Quote your name' } }), 400)
+  const dest = await call('POST', '/api/payment-destinations', { cookie: A.cookie, body: { type: 'manual', provider: 'MTN MoMo', accountName: 'Landlord', accountNumber: '0961234567', instructions: 'Quote your name' } })
+  is(dest, 201)
+  const list = (await call('GET', '/api/payment-destinations', { cookie: A.cookie })).data.destinations
+  assert.equal(list.length, 1); assert.equal(list[0].accountNumber, '+260961234567')
+})
+await check('tenant sees the invoice, destinations and availableToSubmit', async () => {
+  const d = (await call('GET', `/api/tenant/links/${bobA}`, { token: bob.token })).data
+  const invoice = d.invoices.find(i => i.id === invoiceId)
+  assert.ok(invoice, 'issued invoice missing from tenancy payload')
+  assert.equal(invoice.status, 'pending')
+  assert.equal(invoice.totalAmount, 1700)
+  assert.equal(invoice.items.length, 2)
+  assert.deepEqual(invoice.items.map(i => i.amount).sort(), [200, 1500])
+  assert.equal(d.summary.total, 1700); assert.equal(d.summary.availableToSubmit, 1700)
+  assert.equal(d.paymentDestinations.length, 1)
+  assert.equal(d.paymentDestinations[0].provider, 'MTN MoMo')
+  const single = (await call('GET', `/api/tenant/links/${bobA}/invoices/${invoiceId}`, { token: bob.token })).data.invoice
+  assert.equal(single.id, invoiceId)
+  const list = (await call('GET', `/api/tenant/links/${bobA}/invoices`, { token: bob.token })).data.invoices
+  assert.ok(list.some(i => i.id === invoiceId))
+})
+await check('partial invoice submissions are capped and duplicate references refused', async () => {
+  const payInv = extra => call('POST', `/api/tenant/links/${bobA}/payments`, { token: bob.token, body: { amount: 200, method: 'Airtel Money', invoiceId, transactionId: `INV${run}`, ...extra } })
+  is(await payInv({}), 201)
+  is(await payInv({ transactionId: `INV${run}` }), 409)
+  is(await payInv({ transactionId: `BIG${run}`, amount: 2000 }), 409)
+  const d = (await call('GET', `/api/tenant/links/${bobA}`, { token: bob.token })).data
+  assert.equal(d.summary.availableToSubmit, 1500)
+  assert.equal(d.summary.pending, 200)
+})
+await check('partial confirmation leaves the invoice partially paid', async () => {
+  const p = (await landlordData(A)).payments.find(x => x.ref.endsWith(`TX:INV${run}`))
+  assert.ok(p, 'invoice payment missing from landlord ledger')
+  is(await call('PATCH', `/api/payments/${p.id}/confirm`, { cookie: A.cookie, body: { confirmedAmount: 150 } }), 200)
+  const single = (await call('GET', `/api/tenant/links/${bobA}/invoices/${invoiceId}`, { token: bob.token })).data.invoice
+  assert.equal(single.status, 'partial')
+  assert.equal(single.confirmedAmount, 150)
+  assert.equal(single.remainingAmount, 1550)
+})
+await check('rejection notifies the tenant with the reason and releases the balance', async () => {
+  is(await call('POST', `/api/tenant/links/${bobA}/payments`, { token: bob.token, body: { amount: 100, method: 'Airtel Money', invoiceId, transactionId: `REJ${run}` } }), 201)
+  const p = (await landlordData(A)).payments.find(x => x.ref.endsWith(`TX:REJ${run}`))
+  assert.ok(p, 'rejection-path payment missing')
+  is(await call('PATCH', `/api/payments/${p.id}/reject`, { cookie: A.cookie, body: { reason: 'Reference does not match our statement.' } }), 200)
+  const notes = (await call('GET', '/api/tenant/notifications', { token: bob.token })).data.notifications
+  assert.ok(notes.some(n => n.message.includes('Reference does not match our statement.')), 'rejection reason not delivered')
+  const single = (await call('GET', `/api/tenant/links/${bobA}/invoices/${invoiceId}`, { token: bob.token })).data.invoice
+  assert.equal(single.remainingAmount, 1550)
+  assert.equal(single.status, 'partial')
 })
 await check('repair request reaches the landlord', async () => {
   const body = { title: 'Leaking tap', description: 'Kitchen', category: 'Plumbing', priority: 'high' }
