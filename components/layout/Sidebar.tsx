@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useApp } from '@/context/AppContext'
 import {
   LayoutDashboard, CreditCard, Users, Building2,
@@ -43,6 +43,7 @@ interface SidebarProps {
 export default function Sidebar({ mobileOpen = false, onMobileClose }: SidebarProps) {
   const { sidebarCollapsed, toggleSidebar, user, payments, issues, logout } = useApp()
   const pathname = usePathname()
+  const router = useRouter()
 
   const pendingPayments = payments.filter(p => p.status === 'pending').length
   const openIssues      = issues.filter(i => i.status !== 'resolved').length
@@ -56,7 +57,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }: SidebarPr
   function handleLogout() {
     if (!window.confirm('Are you sure you want to sign out?')) return
     logout()
-    window.location.href = '/login'
+    router.push('/login')
   }
 
   const sidebar = (
@@ -130,7 +131,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }: SidebarPr
       <div className="px-2.5 py-3 flex-shrink-0" style={{ borderTop: '1px solid var(--border-light)' }}>
         <div className={cn('flex items-center gap-2.5 p-2 rounded-lg cursor-pointer transition-all hover:bg-[var(--bg-surface-hover)]',
           sidebarCollapsed && 'justify-center')}
-          onClick={() => window.location.href = '/settings'}>
+          onClick={() => router.push('/settings')}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
                style={{ background: 'var(--accent-primary)' }}>
             {user.initials}

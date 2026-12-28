@@ -1,5 +1,6 @@
 'use client'
 import { AlertTriangle } from 'lucide-react'
+import Link from 'next/link'
 
 export default function GlobalError({
   error,
@@ -35,12 +36,12 @@ export default function GlobalError({
                 Reload Application
               </button>
 
-              <button
-                onClick={() => window.location.href = '/'}
-                className="w-full px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg font-medium transition-colors"
+              <Link
+                href="/"
+                className="w-full px-4 py-2 border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg font-medium transition-colors text-center"
               >
                 Go Home
-              </button>
+              </Link>
             </div>
 
             {error.digest && (

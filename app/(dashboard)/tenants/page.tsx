@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useApp } from '@/context/AppContext'
 import { localDateInputValue, fmtK } from '@/lib/utils'
 import Badge from '@/components/ui/Badge'
@@ -7,6 +8,7 @@ import Modal from '@/components/ui/Modal'
 import { UserPlus, Search, ChevronRight, Mail, Phone } from 'lucide-react'
 
 export default function TenantsPage() {
+  const router = useRouter()
   const { tenants, payments, properties, units, addTenant, updateTenant, deleteTenant, showToast } = useApp()
   const [search,   setSearch]   = useState('')
   const [selected, setSelected] = useState<string | null>(null)
@@ -31,6 +33,7 @@ export default function TenantsPage() {
   )
 
   const tenantDetail = tenants.find(t => t.id === selected)
+  const tenantDetailId = tenantDetail?.id
   const tenantPayments = payments.filter(p => p.tenantId === selected)
   const [rentTerms, setRentTerms] = useState({ dueDay: '', graceDays: '0', lateFeeAmount: '', lateFeeType: 'fixed' })
   const [termsBusy, setTermsBusy] = useState(false)
@@ -39,9 +42,9 @@ export default function TenantsPage() {
   const [documentBusy, setDocumentBusy] = useState(false)
 
   useEffect(() => {
-    if (!tenantDetail) return
+    if (!tenantDetailId) return
     let active = true
-    fetch(`/api/tenants/${tenantDetail.id}/rent-terms`, { cache: 'no-store' })
+    fetch(`/api/tenants/${tenantDetailId}/rent-terms`, { cache: 'no-store' })
       .then(async response => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Unable to load rent terms.')
@@ -54,7 +57,7 @@ export default function TenantsPage() {
       })
       .catch(error => { if (active) showToast('error', error instanceof Error ? error.message : 'Unable to load rent terms.') })
     return () => { active = false }
-  }, [tenantDetail?.id, showToast])
+  }, [tenantDetailId, showToast])
 
   async function saveRentTerms() {
     if (!tenantDetail || termsBusy) return
@@ -274,7 +277,7 @@ export default function TenantsPage() {
         {properties.length === 0 ? (
           <div className="text-center py-8">
             <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>You need to add at least one property before adding tenants.</p>
-            <button className="btn-primary btn" onClick={() => { setAddOpen(false); window.location.href = '/properties' }}>Go to Properties</button>
+            <button className="btn-primary btn" onClick={() => { setAddOpen(false); router.push('/properties') }}>Go to Properties</button>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4">
@@ -336,7 +339,7 @@ export default function TenantsPage() {
               </select>
               {form.propertyId && filteredUnits.length === 0 && (
                 <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                  No units are available in this property yet. <button className="text-blue-500 hover:underline" onClick={() => { setAddOpen(false); window.location.href = '/properties' }}>Create units</button> for this property.
+                  No units are available in this property yet. <button className="text-blue-500 hover:underline" onClick={() => { setAddOpen(false); router.push('/properties') }}>Create units</button> for this property.
                 </p>
               )}
             </div>

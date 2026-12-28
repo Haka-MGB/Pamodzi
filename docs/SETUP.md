@@ -8,7 +8,7 @@ and tenant-app `API_URL` defines).
 ---
 
 ## Prerequisites
-- Node.js 18+ ([download](https://nodejs.org))
+- Node.js 20.9+ ([download](https://nodejs.org))
 - Supabase account ([sign up free](https://supabase.com))
 - Git
 - Text editor (VS Code recommended)

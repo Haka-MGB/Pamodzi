@@ -1,5 +1,6 @@
 'use client'
 import React from 'react'
+import Link from 'next/link'
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react'
 
 interface ErrorBoundaryProps {
@@ -56,10 +57,6 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   handleReload = () => {
     window.location.reload()
-  }
-
-  handleGoHome = () => {
-    window.location.href = '/dashboard'
   }
 
   render() {
@@ -122,13 +119,13 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                   Reload Page
                 </button>
                 
-                <button
-                  onClick={this.handleGoHome}
+                <Link
+                  href="/dashboard"
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg font-medium transition-colors"
                 >
                   <Home className="w-4 h-4" />
                   Home
-                </button>
+                </Link>
               </div>
             </div>
 

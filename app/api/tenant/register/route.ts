@@ -24,8 +24,11 @@ export async function POST(request: NextRequest) {
   // Disposable/test deployments may disable email delivery entirely. In that
   // mode accounts are verified immediately so integration flows can sign in;
   // production keeps the emailed verification link.
-  if (process.env.PAMODZI_AUTO_VERIFY_ACCOUNTS === 'true') {
-    await s.from('tenant_accounts').update({ email_verified_at: new Date().toISOString() }).eq('id', id)
+  const isNonProductionDeployment = process.env.NODE_ENV !== 'production' || process.env.VERCEL_ENV === 'preview'
+  if (isNonProductionDeployment && process.env.PAMODZI_AUTO_VERIFY_ACCOUNTS === 'true') {
+    const { error: verifyError } = await s.from('tenant_accounts')
+      .update({ email_verified_at: new Date().toISOString() }).eq('id', id)
+    if (verifyError) return fail('Account created, but automatic verification failed. Request a verification email from sign-in.', 500)
     return ok({ token: createTenantToken(id, password_hash) }, { status: 201 })
   }
   try {

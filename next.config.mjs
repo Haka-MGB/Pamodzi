@@ -1,11 +1,12 @@
 /** @type {import('next').NextConfig} */
 const isProduction = process.env.NODE_ENV === 'production'
-const devOriginList = (process.env.ALLOWED_DEV_ORIGINS || '192.168.1.250')
+const configuredDevOrigins = process.env.ALLOWED_DEV_ORIGINS
+const devOriginList = (configuredDevOrigins || '192.168.1.250')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean)
 
-if (isProduction && devOriginList.length > 0) {
+if (isProduction && configuredDevOrigins?.trim()) {
   console.warn('WARNING: ALLOWED_DEV_ORIGINS is set in production. Remove it unless absolutely required.')
 }
 
@@ -29,4 +30,4 @@ const nextConfig = {
   },
 }
 
-module.exports = nextConfig
+export default nextConfig
