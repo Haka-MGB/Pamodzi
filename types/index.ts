@@ -1,6 +1,6 @@
 // ─── Core domain types ────────────────────────────────────────────────────────
 
-export type PaymentStatus = 'paid' | 'pending' | 'overdue'
+export type PaymentStatus = 'paid' | 'pending' | 'overdue' | 'rejected'
 export type IssueStatus   = 'open' | 'in-progress' | 'resolved'
 export type IssuePriority = 'urgent' | 'high' | 'medium' | 'low'
 export type TenantStatus  = 'active' | 'overdue' | 'vacating'
@@ -70,6 +70,7 @@ export interface Payment {
   status: PaymentStatus
   date: string
   period: string
+  rejectionReason?: string
 }
 
 export interface MaintenanceIssue {

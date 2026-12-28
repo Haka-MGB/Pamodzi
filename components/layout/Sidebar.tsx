@@ -3,8 +3,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useApp } from '@/context/AppContext'
 import {
-  LayoutDashboard, CreditCard, Users, Building2, FileText,
-  Wrench, FileBarChart2, Settings, Menu, LogOut, X,
+  LayoutDashboard, CreditCard, Users, Building2,
+  Wrench, FileText, FileBarChart2, Smartphone, Settings, Menu, LogOut, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -15,6 +15,7 @@ const NAV_SECTIONS = [
       { label: 'Dashboard',   href: '/dashboard',   icon: LayoutDashboard },
       { label: 'Payments',    href: '/payments',    icon: CreditCard,    badge: 'payments' },
       { label: 'Tenants',     href: '/tenants',     icon: Users },
+      { label: 'Tenant app',  href: '/connect',     icon: Smartphone },
       { label: 'Properties',  href: '/properties',  icon: Building2 },
       { label: 'Maintenance', href: '/maintenance', icon: Wrench,        badge: 'maintenance' },
     ],

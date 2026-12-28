@@ -10,10 +10,12 @@ import { Download, Plus, Search, CheckCircle, Clock, AlertTriangle, ChevronDown 
 
 export default function PaymentsPage() {
   const router = useRouter()
-  const { payments, tenants, confirmPayment, addPayment, deletePayment, showToast } = useApp()
+  const { payments, tenants, confirmPayment, rejectPayment, addPayment, deletePayment, showToast } = useApp()
   const [search,       setSearch]       = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [confirmId,    setConfirmId]    = useState<string | null>(null)
+  const [rejectId, setRejectId] = useState<string | null>(null)
+  const [rejectReason, setRejectReason] = useState('')
   const [addOpen,      setAddOpen]      = useState(false)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -125,6 +127,29 @@ export default function PaymentsPage() {
       setConfirmId(null)
     } catch (error) {
       showToast('error', error instanceof Error ? error.message : 'Unable to confirm payment.')
+    }
+  }
+
+  async function viewPaymentProof(paymentId: string) {
+    try {
+      const response = await fetch(`/api/payments/${paymentId}/proof`, { cache: 'no-store' })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to open proof.')
+      window.open(data.url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Unable to open proof.')
+    }
+  }
+
+  async function handleReject() {
+    if (!rejectId || rejectReason.trim().length < 3) { showToast('error', 'Give a reason of at least 3 characters.'); return }
+    try {
+      await rejectPayment(rejectId, rejectReason.trim())
+      showToast('success', 'Payment rejected. The tenant has been notified.')
+      setRejectId(null)
+      setRejectReason('')
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Unable to reject payment.')
     }
   }
 
@@ -252,7 +277,7 @@ export default function PaymentsPage() {
           <span className="panel-title">All transactions</span>
           <div className="flex items-center gap-2 flex-wrap ml-auto">
             {/* Status filter pills */}
-            {['all','paid','pending','overdue'].map(s => (
+            {['all','paid','pending','overdue','rejected'].map(s => (
               <button key={s} onClick={() => setStatusFilter(s)}
                 className={`text-xs px-3 py-1.5 rounded-full font-semibold cursor-pointer transition-all border ${statusFilter === s ? 'border-transparent text-white' : 'border-[var(--border-light)] text-[var(--text-secondary)]'}`}
                 style={{ background: statusFilter === s ? 'var(--accent-primary)' : 'transparent' }}>
@@ -288,9 +313,11 @@ export default function PaymentsPage() {
                   <td>
                     <div className="flex items-center gap-2">
                       {p.status === 'pending' ? (
-                        <button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button>
+                        <div className="flex items-center gap-2"><button className="btn btn-sm" onClick={() => viewPaymentProof(p.id)}>Proof</button><button className="btn btn-sm btn-primary" onClick={() => setConfirmId(p.id)}>Confirm</button><button className="btn btn-sm" onClick={() => { setRejectId(p.id); setRejectReason('') }}>Reject</button></div>
                       ) : p.status === 'overdue' ? (
                         <button className="btn btn-sm" disabled title="Reminder delivery is not configured">Reminder unavailable</button>
+                      ) : p.status === 'rejected' ? (
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Rejected</span>
                       ) : (
                         <button className="btn btn-sm" onClick={() => downloadReceipt(p.id)}>Receipt</button>
                       )}
@@ -316,9 +343,20 @@ export default function PaymentsPage() {
             <p className="text-lg font-bold">{confirmingPayment.tenant}</p>
             <p className="text-2xl font-extrabold mt-1 mb-1" style={{ color: 'var(--accent-primary)' }}>{fmtK(confirmingPayment.amount)}</p>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{confirmingPayment.unit} · {confirmingPayment.method} · {confirmingPayment.ref}</p>
-            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Confirming changes this payment&apos;s status to paid. No message is sent to the tenant.</p>
+            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Confirming changes this payment&apos;s status to paid and sends the tenant an in-app notification.</p>
           </div>
         )}
+      </Modal>
+
+      <Modal open={!!rejectId} onClose={() => { setRejectId(null); setRejectReason('') }} title="Reject payment"
+        footer={<><button className="btn" onClick={() => { setRejectId(null); setRejectReason('') }}>Cancel</button><button className="btn-primary btn" onClick={handleReject}>Reject payment</button></>}>
+        <div className="space-y-3">
+          <p className="text-sm">Explain why this payment cannot be confirmed. The tenant will receive the reason in their app.</p>
+          <div className="field">
+            <label className="field-label">Reason *</label>
+            <textarea className="field-input" rows={3} maxLength={300} value={rejectReason} onChange={e => setRejectReason(e.target.value)} placeholder="e.g. Transaction reference does not match." />
+          </div>
+        </div>
       </Modal>
 
       <Modal open={deleteConfirmOpen} onClose={() => { setDeleteConfirmOpen(false); setDeletingId(null); setDeletePassword('') }} title="Confirm delete" size="sm"

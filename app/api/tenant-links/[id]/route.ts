@@ -1,57 +1,45 @@
 import type { NextRequest } from 'next/server'
 import { fail, ok, readJson, requireSameOrigin, requireUserId } from '@/lib/server/http'
-import { getSupabaseClient } from '@/lib/server/supabase'
+import { db } from '@/lib/server/tenant'
+import { notifyTenant } from '@/lib/server/tenant-features'
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!requireSameOrigin(request)) return fail('Invalid request origin.', 403)
-  const ownerId = await requireUserId()
-  if (!ownerId) return fail('Please sign in.', 401)
-  const body = await readJson<{ action?: unknown }>(request)
-  const action = body?.action
-  if (!['approve', 'reject', 'end'].includes(String(action))) return fail('Choose a valid connection action.')
+  const userId = await requireUserId()
+  if (!userId) return fail('Authentication required.', 401)
+  const body = await readJson<{ action?: string; tenantId?: string }>(request)
+  const id = (await params).id
+  const s = await db()
+  const now = new Date().toISOString()
 
-  const db = await getSupabaseClient() as any
-  const linkId = (await params).id
-  const { data: link, error } = await db.from('tenant_links')
-    .select('id,account_id,tenant_id,status')
-    .eq('id', linkId).eq('owner_id', ownerId).maybeSingle()
-  if (error || !link) return fail('Connection request not found.', 404)
+  const { data: requestRow } = await s.from('tenant_links').select('account_id, status').eq('id', id).eq('owner_id', userId).maybeSingle()
+  if (!requestRow) return fail('Connection request not found.', 404)
 
-  if (action === 'approve') {
-    if (link.status !== 'pending') return fail('Only pending requests can be approved.', 409)
-    const { data: account } = await db.from('tenant_accounts')
-      .select('email,phone').eq('id', link.account_id).maybeSingle()
-    if (!account) return fail('Tenant account not found.', 404)
-
-    let tenantQuery = db.from('tenants').select('id').eq('owner_id', ownerId)
-    if (account.email) tenantQuery = tenantQuery.eq('email', account.email)
-    else if (account.phone) tenantQuery = tenantQuery.eq('phone', account.phone)
-    else return fail('The tenant must add an email or phone number before approval.')
-
-    const { data: matches, error: matchError } = await tenantQuery.limit(2)
-    if (matchError || !matches || matches.length !== 1) {
-      return fail(matches?.length ? 'More than one tenant matches this account. Update the tenant details first.' : 'No tenant matches this account. Add the tenant with the same email or phone first.', 409)
-    }
-    const { error: updateError } = await db.from('tenant_links').update({
-      tenant_id: matches[0].id, status: 'approved', updated_at: new Date().toISOString(),
-    }).eq('id', linkId).eq('owner_id', ownerId).eq('status', 'pending')
-    if (updateError) return fail('Unable to approve this connection.', 500)
-    return ok({ success: true, status: 'approved' })
+  let change: Record<string, string>
+  let from = 'pending'
+  if (body?.action === 'approve') {
+    const { data: tenant } = await s.from('tenants').select('id').eq('id', String(body.tenantId)).eq('owner_id', userId).maybeSingle()
+    if (!tenant) return fail('Choose one of your tenants.', 404)
+    change = { status: 'approved', tenant_id: tenant.id, decided_at: now }
+  } else if (body?.action === 'reject') {
+    change = { status: 'rejected', decided_at: now }
+  } else if (body?.action === 'end') {
+    from = 'approved'
+    change = { status: 'ended', ended_at: now }
+  } else {
+    return fail('Unknown action.')
   }
 
-  if (action === 'reject') {
-    if (link.status !== 'pending') return fail('Only pending requests can be rejected.', 409)
-    const { error: updateError } = await db.from('tenant_links').update({
-      status: 'rejected', updated_at: new Date().toISOString(),
-    }).eq('id', linkId).eq('owner_id', ownerId).eq('status', 'pending')
-    if (updateError) return fail('Unable to reject this connection.', 500)
-    return ok({ success: true, status: 'rejected' })
-  }
+  const { data, error } = await s.from('tenant_links').update(change).eq('id', id).eq('owner_id', userId).eq('status', from).select('id')
+  if (error) return error.code === '23505' ? fail('That tenant record is already connected to an account.', 409) : fail('Unable to update.', 500)
+  if (!data?.length) return fail('That request is no longer waiting.', 409)
 
-  if (link.status !== 'approved') return fail('Only active connections can be ended.', 409)
-  const { error: updateError } = await db.from('tenant_links').update({
-    status: 'ended', ended_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-  }).eq('id', linkId).eq('owner_id', ownerId).eq('status', 'approved')
-  if (updateError) return fail('Unable to end this connection.', 500)
-  return ok({ success: true, status: 'ended' })
+  const messages: Record<string, [string, string]> = {
+    approve: ['Connection approved', 'Your landlord approved your tenancy connection.'],
+    reject: ['Connection not approved', 'Your landlord did not approve this connection request.'],
+    end: ['Tenancy connection ended', 'Your tenancy connection has ended. Previous records remain read-only.'],
+  }
+  const [title, message] = messages[body!.action!]
+  try { await notifyTenant(requestRow.account_id, id, 'connection', title, message) } catch (error) { console.error('Tenant notification failed', error) }
+  return ok({ success: true })
 }

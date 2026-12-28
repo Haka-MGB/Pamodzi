@@ -2,26 +2,30 @@ import crypto from 'crypto'
 import type { NextRequest } from 'next/server'
 import { fail, ok, readJson } from '@/lib/server/http'
 import { hashPassword } from '@/lib/server/password'
-import { rateLimit } from '@/lib/server/rate-limit'
+import { allow, clientIp, db } from '@/lib/server/tenant'
 import { cleanEmail, cleanText, isEmail } from '@/lib/server/validation'
-import { createTenantToken, tenantDb } from '@/lib/server/tenant-auth'
+import { createTenantActionToken, sendTenantActionEmail } from '@/lib/server/tenant-features'
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-real-ip') || 'unknown-client'
-  if (!rateLimit(`tenant-register:${ip}`, 5, 60_000)) return fail('Too many attempts. Try again shortly.', 429)
-  const body = await readJson<Record<string, unknown>>(request)
-  const name = cleanText(body?.name, 120)
-  const email = cleanEmail(body?.email)
-  const phone = cleanText(body?.phone, 24).replace(/[\s()-]/g, '')
-  const password = typeof body?.password === 'string' ? body.password : ''
+  if (!(await allow(`register:${clientIp(request)}`, 5))) return fail('Too many attempts. Try again shortly.', 429)
+  const b = await readJson<Record<string, unknown>>(request)
+  const name = cleanText(b?.name)
+  const email = cleanEmail(b?.email)
+  const phone = cleanText(b?.phone, 20).replace(/[\s()-]/g, '')
+  const password = typeof b?.password === 'string' ? b.password : ''
   if (name.length < 2 || !isEmail(email) || (phone && !/^\+?\d{7,15}$/.test(phone))) return fail('Check your name, email and phone.')
   if (password.length < 8 || password.length > 128) return fail('Password must be 8 to 128 characters.')
-  const passwordHash = await hashPassword(password)
+
+  const password_hash = await hashPassword(password)
   const id = `ta_${crypto.randomUUID()}`
-  const db = await tenantDb()
-  const { error } = await db.from('tenant_accounts').insert({
-    id, name, email, phone, password_hash: passwordHash,
-  })
+  const s = await db()
+  const { error } = await s.from('tenant_accounts').insert({ id, name, email, phone, password_hash })
   if (error) return error.code === '23505' ? fail('That email already has an account.', 409) : fail('Unable to create the account.', 500)
-  return ok({ token: createTenantToken(id, passwordHash) }, { status: 201 })
+  try {
+    const token = await createTenantActionToken(id, 'verify_email', 3600, email)
+    await sendTenantActionEmail({ email, name, purpose: 'verify_email', token })
+  } catch {
+    return fail('Account created, but the verification email could not be sent. Use resend verification from sign-in.', 503)
+  }
+  return ok({ verificationRequired: true }, { status: 201 })
 }

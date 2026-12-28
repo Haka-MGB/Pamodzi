@@ -9,6 +9,7 @@ const BREADCRUMBS: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/payments': 'Payments',
   '/tenants': 'Tenants',
+  '/connect': 'Tenant app',
   '/properties': 'Properties',
   '/maintenance': 'Maintenance',
   '/reports': 'Reports',
