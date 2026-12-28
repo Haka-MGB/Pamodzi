@@ -128,3 +128,112 @@ REVOKE ALL ON public.landlord_codes, public.tenant_accounts, public.tenant_links
 GRANT ALL ON public.landlord_codes, public.tenant_accounts, public.tenant_links, public.tenant_payment_txns,
   public.landlord_payment_settings, public.rent_invoices, public.rent_invoice_items,
   public.invoice_payment_submissions TO service_role;
+
+
+-- Serialize invoice payment reservations and confirmations to prevent concurrent
+-- submissions or confirmations from exceeding the amount requested.
+CREATE OR REPLACE FUNCTION public.pamodzi_submit_invoice_payment(
+  p_id TEXT,
+  p_invoice_id TEXT,
+  p_owner_id TEXT,
+  p_tenant_id TEXT,
+  p_amount_minor BIGINT,
+  p_method TEXT,
+  p_transaction_reference TEXT
+) RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  invoice_row public.rent_invoices%ROWTYPE;
+  reserved_minor BIGINT;
+BEGIN
+  SELECT * INTO invoice_row
+    FROM public.rent_invoices
+   WHERE id = p_invoice_id
+     AND owner_id = p_owner_id
+     AND tenant_id = p_tenant_id
+     AND status IN ('issued', 'partially_paid')
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'INVOICE_NOT_AVAILABLE';
+  END IF;
+
+  SELECT COALESCE(SUM(amount_minor), 0) INTO reserved_minor
+    FROM public.invoice_payment_submissions
+   WHERE invoice_id = p_invoice_id
+     AND status IN ('pending', 'confirmed');
+
+  IF p_amount_minor <= 0 OR reserved_minor + p_amount_minor > invoice_row.total_minor THEN
+    RAISE EXCEPTION 'PAYMENT_EXCEEDS_BALANCE';
+  END IF;
+
+  INSERT INTO public.invoice_payment_submissions (
+    id, invoice_id, owner_id, tenant_id, amount_minor, method,
+    transaction_reference, status
+  ) VALUES (
+    p_id, p_invoice_id, p_owner_id, p_tenant_id, p_amount_minor, p_method,
+    p_transaction_reference, 'pending'
+  );
+
+  RETURN p_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.pamodzi_confirm_invoice_payment(
+  p_payment_id TEXT,
+  p_owner_id TEXT
+) RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  payment_row public.invoice_payment_submissions%ROWTYPE;
+  invoice_row public.rent_invoices%ROWTYPE;
+  confirmed_minor BIGINT;
+  next_status TEXT;
+BEGIN
+  SELECT * INTO payment_row
+    FROM public.invoice_payment_submissions
+   WHERE id = p_payment_id AND owner_id = p_owner_id;
+
+  IF NOT FOUND THEN RAISE EXCEPTION 'PAYMENT_NOT_FOUND'; END IF;
+
+  SELECT * INTO invoice_row
+    FROM public.rent_invoices
+   WHERE id = payment_row.invoice_id AND owner_id = p_owner_id
+   FOR UPDATE;
+
+  IF NOT FOUND OR invoice_row.status = 'void' THEN
+    RAISE EXCEPTION 'INVOICE_NOT_AVAILABLE';
+  END IF;
+
+  UPDATE public.invoice_payment_submissions
+     SET status = 'confirmed', confirmed_at = NOW(), updated_at = NOW()
+   WHERE id = p_payment_id AND owner_id = p_owner_id AND status = 'pending';
+
+  IF NOT FOUND THEN RAISE EXCEPTION 'PAYMENT_ALREADY_REVIEWED'; END IF;
+
+  SELECT COALESCE(SUM(amount_minor), 0) INTO confirmed_minor
+    FROM public.invoice_payment_submissions
+   WHERE invoice_id = payment_row.invoice_id AND status = 'confirmed';
+
+  IF confirmed_minor > invoice_row.total_minor THEN
+    RAISE EXCEPTION 'PAYMENT_EXCEEDS_BALANCE';
+  END IF;
+
+  next_status := CASE WHEN confirmed_minor >= invoice_row.total_minor THEN 'paid' ELSE 'partially_paid' END;
+  UPDATE public.rent_invoices SET status = next_status, updated_at = NOW()
+   WHERE id = payment_row.invoice_id AND owner_id = p_owner_id;
+
+  RETURN next_status;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.pamodzi_submit_invoice_payment(TEXT,TEXT,TEXT,TEXT,BIGINT,TEXT,TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.pamodzi_confirm_invoice_payment(TEXT,TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.pamodzi_submit_invoice_payment(TEXT,TEXT,TEXT,TEXT,BIGINT,TEXT,TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.pamodzi_confirm_invoice_payment(TEXT,TEXT) TO service_role;
