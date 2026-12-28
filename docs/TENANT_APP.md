@@ -1,20 +1,22 @@
 # Pamodzi Tenant App integration
 
 The Flutter tenant app at https://github.com/Haka-MGB/Pamodzi-Tenant uses this
-repository as its only backend. Tenant requests use signed `tn.` bearer tokens;
+repository as its only backend. The deployed API host is
+`https://pamodzi-pms.vercel.app` (the earlier `pamodzi-phi.vercel.app` host is
+retired). Tenant requests use signed `tn.` bearer tokens;
 landlord requests continue to use the existing landlord session cookie. The
 Supabase service-role key remains server-side.
 
 ## Tenant feature migration
 
 1. Back up the Supabase database.
-2. Apply `supabase/migrations/202612280001_rent_invoices_and_payment_destinations.sql`.
+2. Apply `docs/migrations/202612280001_rent_invoices_and_payment_destinations.sql`.
    This single consolidated migration installs the tenant account, connection,
    notification, document, rent-terms, invoice and payment-destination tables,
    the two invoice payment functions, the private storage buckets and the
    deny-by-default RLS posture. It is additive and idempotent, but still needs
    review, a backup, and a rehearsal against a copy of the database first.
-   After applying it, run `scripts/verify-migration.sql` on the same copy: it
+   After applying it, run `docs/migrations/verify-migration.sql` on the same copy: it
    asserts table presence, the unique invoice-period constraint, the payments
    to invoices foreign key, enabled RLS, function signatures and status
    normalisation, and fails loudly if anything is missing.

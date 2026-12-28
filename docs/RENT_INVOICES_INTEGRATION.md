@@ -87,13 +87,15 @@ Tenant invoice reads are also available standalone:
 
 ## Migration
 
-Apply `supabase/migrations/202612280001_rent_invoices_and_payment_destinations.sql`
+Apply `docs/migrations/202612280001_rent_invoices_and_payment_destinations.sql`
 after review and a backup. It is additive and idempotent, and consolidates the
 tenant-account tables, invoices, destinations and both database functions in
 one place. The earlier draft scripts (`scripts/tenant-app-tables.sql`,
 `scripts/tenant-features-2026-12.sql`) were removed to keep a single source of
 truth; the migration also normalises draft status values and drops the draft
-`invoice_payment_submissions` table if it was ever created.
+`invoice_payment_submissions` table if it was ever created. Apply it from
+`docs/migrations/` together with `setup-supabase.sql` on fresh installs, and
+confirm the result with `docs/migrations/verify-migration.sql`.
 
 Access control posture: RLS is enabled on every new table with no policies for
 `anon`/`authenticated` and no grants to those roles — both apps reach the

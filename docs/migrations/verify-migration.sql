@@ -1,6 +1,6 @@
 -- Post-migration assertions for the consolidated Pamodzi migration.
 -- Run AFTER applying
---   supabase/migrations/202612280001_rent_invoices_and_payment_destinations.sql
+--   docs/migrations/202612280001_rent_invoices_and_payment_destinations.sql
 -- to a COPY of the database (never production first). Every check raises with
 -- VERIFY_FAILED so a failed rehearsal stops loudly instead of passing silently.
 -- Safe to run multiple times; it changes no data.

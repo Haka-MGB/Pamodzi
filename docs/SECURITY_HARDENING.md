@@ -31,7 +31,7 @@ The repository changes alone cannot rotate Supabase keys, change the live databa
 The follow-up review identified and addressed several correctness issues:
 
 - Property `total_units` is the configured capacity. Unit creation no longer overwrites it with the current number of unit records; occupied count and expected monthly rent are calculated separately.
-- Unit capacity is checked by the API and is also protected by database triggers in `scripts/setup-supabase.sql` and `supabase-business-integrity.sql`, including concurrent insert protection.
+- Unit capacity is checked by the API and is also protected by database triggers in `docs/migrations/202612280002_business_integrity_hardening.sql`, including concurrent insert protection.
 - Unit names are unique within a property. The migration stops for manual cleanup if existing duplicates would prevent the constraint.
 - Tenant email, phone, and NRC uniqueness ignores blank optional email/phone values; phone numbers are normalized before storage. The migration checks existing duplicates before replacing indexes.
 - Tenant rent is treated as the contracted rent for property expected monthly revenue; property summaries are recalculated after tenant rent changes and tenant deletion.
@@ -48,7 +48,7 @@ The current tenant schema stores one `tenant_id` on each unit and one unit/prope
 
 Revenue charts are now calculated from confirmed payments and their tenants' property IDs; they no longer depend on a manually populated `revenue_data` table. Payment and issue creation derive tenant labels from the owned tenant record. Automatic overdue detection is still not implemented because the payment model has no due-date/grace-period rule. In-app notification and activity tables still have no writers. Reminder delivery, password reset, profile editing, and notification preferences remain unimplemented; the UI no longer claims these actions succeeded.
 
-Do not run `supabase-business-integrity.sql` until the tenancy rule below is confirmed: its tenant identity indexes assume one tenant record per person per landlord account. If the intended product rule is multiple tenants sharing one unit or one tenant renting multiple units, the schema needs a tenant-unit junction table and the migration must be adjusted first. The migration files have not been executed against the live Supabase project. Review and back up first.
+Do not run `docs/migrations/202612280002_business_integrity_hardening.sql` until the tenancy rule below is confirmed: its tenant identity indexes assume one tenant record per person per landlord account. If the intended product rule is multiple tenants sharing one unit or one tenant renting multiple units, the schema needs a tenant-unit junction table and the migration must be adjusted first. The migration files have not been executed against the live Supabase project. Review and back up first.
 
 
 ## Data retention warning

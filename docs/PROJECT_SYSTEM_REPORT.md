@@ -240,7 +240,7 @@ This table supports dashboard and reporting calculations for monthly summaries.
 ### Registration flow
 The registration route in [app/api/auth/register/route.ts](app/api/auth/register/route.ts) validates input and calls the account creation logic in [lib/server/db.ts](lib/server/db.ts).
 
-The app does not ship with a built-in seeded landlord account as a normal runtime behavior. The schema cleanup in [scripts/setup-supabase.sql](scripts/setup-supabase.sql) confirms that users are meant to be created through the application flow.
+The app does not ship with a built-in seeded landlord account as a normal runtime behavior. The schema cleanup in [docs/migrations/setup-supabase.sql](migrations/setup-supabase.sql) confirms that users are meant to be created through the application flow.
 
 ### Login flow
 The app uses an authentication flow that validates credentials and creates a session cookie. The session logic is configured in the server utilities, and the app checks auth state from the session endpoint.
@@ -313,8 +313,11 @@ The main security-related files are:
 - [lib/server/config.ts](lib/server/config.ts)
 - [lib/server/session.ts](lib/server/session.ts)
 - [lib/server/password.ts](lib/server/password.ts)
-- [supabase-complete-rls-policies.sql](supabase-complete-rls-policies.sql)
-- [supabase-rls-policies.sql](supabase-rls-policies.sql)
+- [docs/migrations/setup-supabase.sql](migrations/setup-supabase.sql)
+- [docs/migrations/202612280001_rent_invoices_and_payment_destinations.sql](migrations/202612280001_rent_invoices_and_payment_destinations.sql)
+- [docs/migrations/verify-migration.sql](migrations/verify-migration.sql)
+- [docs/migrations/202612280002_business_integrity_hardening.sql](migrations/202612280002_business_integrity_hardening.sql)
+- [docs/migrations/202612280003_access_hardening.sql](migrations/202612280003_access_hardening.sql)
 
 These show that the design intent is to restrict each landlord to only their own records.
 
@@ -325,7 +328,7 @@ These show that the design intent is to restrict each landlord to only their own
 This is the most important fact for the clean setup question.
 
 ### What is not present in the app runtime
-The application code does not include a built-in landlord account as part of normal app startup. The app requires registration, and the cleaned schema script in [scripts/setup-supabase.sql](scripts/setup-supabase.sql) intentionally does not seed any user.
+The application code does not include a built-in landlord account as part of normal app startup. The app requires registration, and the cleaned schema script in [docs/migrations/setup-supabase.sql](migrations/setup-supabase.sql) intentionally does not seed any user.
 
 ### What does still exist
 There are local/test scripts that reference example credentials, such as:
@@ -351,7 +354,7 @@ The most relevant operational files are:
 - [package.json](package.json)
 - [next.config.js](next.config.js)
 - [lib/server/config.ts](lib/server/config.ts)
-- [scripts/setup-supabase.sql](scripts/setup-supabase.sql)
+- [docs/migrations/setup-supabase.sql](migrations/setup-supabase.sql)
 - [README.md](README.md)
 
 The codebase is structured as a real property management system rather than a toy prototype.

@@ -22,7 +22,20 @@ DECLARE
     'notifications',
     'activity',
     'revenue_data',
-    'maintenance_issues'
+    'maintenance_issues',
+    'tenant_accounts',
+    'tenant_links',
+    'landlord_codes',
+    'tenant_payment_txns',
+    'tenant_rate_limits',
+    'tenant_account_tokens',
+    'tenant_notifications',
+    'tenant_documents',
+    'tenant_rent_terms',
+    'rent_invoices',
+    'rent_invoice_items',
+    'landlord_payment_settings',
+    'landlord_payment_destinations'
   ];
 BEGIN
   FOREACH table_name IN ARRAY app_tables LOOP
@@ -41,11 +54,11 @@ COMMIT;
 SELECT schemaname, tablename, policyname, roles, cmd
 FROM pg_policies
 WHERE schemaname = 'public'
-  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data','maintenance_issues')
+  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data','maintenance_issues','tenant_notifications','rent_invoices','landlord_payment_destinations')
 ORDER BY tablename, policyname;
 
 SELECT schemaname, tablename, rowsecurity
 FROM pg_tables
 WHERE schemaname = 'public'
-  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data')
+  AND tablename IN ('users','properties','units','tenants','payments','issues','notifications','activity','revenue_data','tenant_accounts','tenant_links','rent_invoices','landlord_payment_destinations')
 ORDER BY tablename;

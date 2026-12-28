@@ -175,9 +175,13 @@ CREATE INDEX IF NOT EXISTS idx_revenue_data_owner_id ON public.revenue_data(owne
 -- This keeps the database clean and production-safe.
 
 -- Tenant accounts, connections, invoices and payment destinations are created by
--- supabase/migrations/202612280001_rent_invoices_and_payment_destinations.sql.
+-- docs/migrations/202612280001_rent_invoices_and_payment_destinations.sql.
 -- Apply that migration after this file on fresh installs; it is additive and
--- idempotent on databases that already have the tables above.
+-- idempotent on databases that already have the tables above. Optional
+-- hardening for existing databases lives in
+-- docs/migrations/202612280002_business_integrity_hardening.sql and
+-- docs/migrations/202612280003_access_hardening.sql; after applying the
+-- consolidated migration, confirm it with docs/migrations/verify-migration.sql.
 
 
 -- Keep configured property capacity separate from the number of units created.

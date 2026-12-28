@@ -95,9 +95,11 @@ check(
 )
 
 check(
-  'Supabase units SQL exists',
-  fs.existsSync(path.join(root, 'supabase-units-table.sql')),
-  'Keep supabase-units-table.sql available and run it in Supabase before using unit management.'
+  'Consolidated migration files exist',
+  fs.existsSync(path.join(root, 'docs', 'migrations', 'setup-supabase.sql')) &&
+    fs.existsSync(path.join(root, 'docs', 'migrations', '202612280001_rent_invoices_and_payment_destinations.sql')) &&
+    fs.existsSync(path.join(root, 'docs', 'migrations', 'verify-migration.sql')),
+  'Keep docs/migrations/ available: apply setup-supabase.sql, then the consolidated invoice migration, then verify-migration.sql.'
 )
 
 console.log('\nPamodzi Vercel Deployment Verification\n')
