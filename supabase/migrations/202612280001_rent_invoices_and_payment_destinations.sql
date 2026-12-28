@@ -17,12 +17,19 @@ CREATE TABLE IF NOT EXISTS public.tenant_links (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES public.tenant_accounts(id) ON DELETE CASCADE,
   owner_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  tenant_id TEXT NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+  tenant_id TEXT REFERENCES public.tenants(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','ended')),
   ended_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE(account_id, tenant_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.landlord_codes (
+  owner_id TEXT PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
+  code TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_tenant_links_account_status
@@ -106,6 +113,7 @@ CREATE INDEX IF NOT EXISTS idx_invoice_payment_invoice_status
 
 -- These tables are accessed only through trusted server routes using the
 -- Supabase service role. Never expose service-role credentials to either app.
+ALTER TABLE public.landlord_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tenant_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tenant_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tenant_payment_txns ENABLE ROW LEVEL SECURITY;
@@ -114,9 +122,9 @@ ALTER TABLE public.rent_invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rent_invoice_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.invoice_payment_submissions ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON public.tenant_accounts, public.tenant_links, public.tenant_payment_txns,
+REVOKE ALL ON public.landlord_codes, public.tenant_accounts, public.tenant_links, public.tenant_payment_txns,
   public.landlord_payment_settings, public.rent_invoices, public.rent_invoice_items,
   public.invoice_payment_submissions FROM anon, authenticated;
-GRANT ALL ON public.tenant_accounts, public.tenant_links, public.tenant_payment_txns,
+GRANT ALL ON public.landlord_codes, public.tenant_accounts, public.tenant_links, public.tenant_payment_txns,
   public.landlord_payment_settings, public.rent_invoices, public.rent_invoice_items,
   public.invoice_payment_submissions TO service_role;
