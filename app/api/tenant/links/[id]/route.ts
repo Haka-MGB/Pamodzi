@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .eq('tenant_id', tenant.id).eq('owner_id', link.owner_id)
   if (readOnly && link.ended_at) paymentsQuery = paymentsQuery.lte('created_at', link.ended_at)
 
-  let invoicesQuery = db.from('rent_invoices')
+  let issuesQuery = db.from('issues').select('title,description,category,priority,status,date,assignee,created_at').eq('tenant_id', tenant.id).eq('owner_id', link.owner_id)\n  if (readOnly && link.ended_at) issuesQuery = issuesQuery.lte('created_at', link.ended_at)\n\n  let invoicesQuery = db.from('rent_invoices')
     .select('id,period,due_date,rent_minor,total_minor,currency,status,notes,created_at')
     .eq('tenant_id', tenant.id).eq('owner_id', link.owner_id)
     .in('status', ['issued', 'partially_paid', 'paid'])
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .eq('owner_id', link.owner_id).maybeSingle(),
   ])
 
-  if (paymentsResult.error || invoicesResult.error || settingsResult.error) {
+  if (paymentsResult.error || invoicesResult.error || settingsResult.error || issuesResult.error) {
     return fail('Unable to load your tenancy records.', 500)
   }
 
