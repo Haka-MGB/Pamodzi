@@ -1,5 +1,6 @@
 'use client'
 import { useApp } from '@/context/AppContext'
+import { useEffect, useState } from 'react'
 import { User, Shield, Bell, Settings2, Camera } from 'lucide-react'
 
 function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -10,6 +11,99 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
       <span className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all"
             style={{ left: checked ? '18px' : '2px' }} />
     </button>
+  )
+}
+
+
+function PaymentDestinationSettings() {
+  const [form, setForm] = useState({
+    collection_mode: 'direct', destination_type: 'mobile_money',
+    provider: '', account_name: '', account_number: '', instructions: '',
+  })
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/payment-settings', { cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new Error('Unable to load payment settings.')
+        return response.json()
+      })
+      .then(data => { if (active) setForm(current => ({ ...current, ...data })) })
+      .catch(() => { if (active) setMessage('Payment settings could not be loaded.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  async function save() {
+    setSaving(true)
+    setMessage('')
+    try {
+      const response = await fetch('/api/payment-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to save payment settings.')
+      setMessage('Payment destination saved.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Unable to save payment settings.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const update = (key: keyof typeof form, value: string) => setForm(current => ({ ...current, [key]: value }))
+
+  return (
+    <div className="panel mb-5">
+      <div className="panel-header"><Settings2 size={14} style={{ color: 'var(--accent-primary)' }} /><span className="panel-title">Tenant payment destination</span></div>
+      <div className="p-3 sm:p-5 space-y-4">
+        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+          Add the bank or mobile money details tenants should use. Pamodzi will display these details alongside each issued invoice.
+        </p>
+        <div className="field">
+          <label className="field-label">Collection method</label>
+          <select className="field-select" value={form.collection_mode} onChange={e => update('collection_mode', e.target.value)}>
+            <option value="direct">Direct to my account</option>
+            <option value="pamodzi">Through Pamodzi (provider setup required)</option>
+          </select>
+        </div>
+        <div className="field">
+          <label className="field-label">Destination type</label>
+          <select className="field-select" value={form.destination_type} onChange={e => update('destination_type', e.target.value)}>
+            <option value="mobile_money">Mobile money</option>
+            <option value="bank">Bank account</option>
+          </select>
+        </div>
+        <div className="field">
+          <label className="field-label">Provider / bank</label>
+          <input className="field-input" value={form.provider} onChange={e => update('provider', e.target.value)} placeholder="e.g. MTN MoMo, Airtel Money, bank name" />
+        </div>
+        <div className="field">
+          <label className="field-label">Account holder name</label>
+          <input className="field-input" value={form.account_name} onChange={e => update('account_name', e.target.value)} />
+        </div>
+        <div className="field">
+          <label className="field-label">Account / mobile number</label>
+          <input className="field-input" value={form.account_number} onChange={e => update('account_number', e.target.value)} />
+        </div>
+        <div className="field">
+          <label className="field-label">Instructions for tenants (optional)</label>
+          <textarea className="field-input" rows={3} value={form.instructions} onChange={e => update('instructions', e.target.value)} placeholder="Add any reference or payment instructions." />
+        </div>
+        {message && <p className="text-xs" role="status" style={{ color: 'var(--text-secondary)' }}>{message}</p>}
+        <button className="btn-primary btn" onClick={save} disabled={loading || saving}>
+          {loading ? 'Loading…' : saving ? 'Saving…' : 'Save payment destination'}
+        </button>
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          Automated collection is not activated by selecting it here. A licensed payment partner and verified settlement setup are required first.
+        </p>
+      </div>
+    </div>
   )
 }
 
@@ -84,6 +178,8 @@ export default function SettingsPage() {
         </div>
 
         <div>
+          <PaymentDestinationSettings />
+
           {/* Notifications */}
           <div className="panel mb-5">
             <div className="panel-header"><Bell size={14} style={{ color: 'var(--accent-primary)' }} /><span className="panel-title">Notifications</span></div>
