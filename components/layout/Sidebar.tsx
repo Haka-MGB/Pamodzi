@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useApp } from '@/context/AppContext'
 import {
-  LayoutDashboard, CreditCard, Users, Building2,
+  LayoutDashboard, CreditCard, Users, Building2, FileText,
   Wrench, FileBarChart2, Settings, Menu, LogOut, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,7 @@ const NAV_SECTIONS = [
   {
     label: 'Finance',
     items: [
+      { label: 'Invoices', href: '/invoices', icon: FileText },
       { label: 'Reports', href: '/reports', icon: FileBarChart2 },
     ],
   },
