@@ -26,7 +26,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         if (reason.includes('REQUEST_NOT_PENDING')) return fail('That request is no longer waiting.', 409)
         return fail('Unable to approve this request. Check the unit and try again.', 409)
       }
-      change = { status: 'approved' }
+      try { await notifyTenant(requestRow.account_id, id, 'connection', 'Connection approved', 'Your landlord approved your tenancy connection.') } catch (error) { console.error('Tenant notification failed', error) }
+      return ok({ success: true })
     } else {
       const tenantId = requestRow.tenant_id || body?.tenantId
       const { data: tenant } = await s.from('tenants').select('id').eq('id', String(tenantId || '')).eq('owner_id', userId).maybeSingle()
