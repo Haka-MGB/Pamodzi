@@ -12,15 +12,27 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const s = await db()
   const now = new Date().toISOString()
 
-  const { data: requestRow } = await s.from('tenant_links').select('account_id, status').eq('id', id).eq('owner_id', userId).maybeSingle()
+  const { data: requestRow } = await s.from('tenant_links').select('account_id, status, tenant_id, request_type').eq('id', id).eq('owner_id', userId).maybeSingle()
   if (!requestRow) return fail('Connection request not found.', 404)
 
   let change: Record<string, string>
   let from = 'pending'
   if (body?.action === 'approve') {
-    const { data: tenant } = await s.from('tenants').select('id').eq('id', String(body.tenantId)).eq('owner_id', userId).maybeSingle()
-    if (!tenant) return fail('Choose one of your tenants.', 404)
-    change = { status: 'approved', tenant_id: tenant.id, decided_at: now }
+    if (requestRow.request_type === 'general') {
+      const { error: approvalError } = await s.rpc('approve_tenant_connection', { p_link_id: id, p_owner_id: userId })
+      if (approvalError) {
+        const reason = approvalError.message || ''
+        if (reason.includes('UNIT_NO_LONGER_AVAILABLE')) return fail('That unit is no longer available. Ask the tenant to submit a new request.', 409)
+        if (reason.includes('REQUEST_NOT_PENDING')) return fail('That request is no longer waiting.', 409)
+        return fail('Unable to approve this request. Check the unit and try again.', 409)
+      }
+      change = { status: 'approved' }
+    } else {
+      const tenantId = requestRow.tenant_id || body?.tenantId
+      const { data: tenant } = await s.from('tenants').select('id').eq('id', String(tenantId || '')).eq('owner_id', userId).maybeSingle()
+      if (!tenant) return fail('The existing tenant record for this invitation could not be found.', 404)
+      change = { status: 'approved', tenant_id: tenant.id, decided_at: now }
+    }
   } else if (body?.action === 'reject') {
     change = { status: 'rejected', decided_at: now }
   } else if (body?.action === 'end') {
