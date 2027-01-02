@@ -10,6 +10,8 @@ interface Link {
   status: 'pending' | 'approved' | 'rejected' | 'ended'
   tenantId: string | null
   requestedAt: string
+  requestType?: 'general' | 'invitation' | 'existing'
+  selectedUnit?: { id: string; unit: string; unitNumber: string; property: string } | null
   account: { name: string; email: string; phone: string } | null
 }
 
@@ -117,20 +119,29 @@ export default function ConnectPage() {
           <button className="btn btn-sm" disabled={busy} onClick={() => void load()}>Refresh</button>
         </div>
         {pending.length === 0 && <p className="text-xs" style={muted}>No requests waiting.</p>}
-        {pending.map(l => (
-          <div key={l.id} className="space-y-2 py-2" style={{ borderTop: '1px solid var(--border-light)' }}>
-            <p className="text-sm font-semibold">{l.account?.name}</p>
-            <p className="text-xs" style={muted}>{l.account?.email} {l.account?.phone} · asked {new Date(l.requestedAt).toLocaleDateString()}</p>
-            <div className="flex flex-wrap gap-2 items-center">
-              <select className="field-select" aria-label={`Tenant record for ${l.account?.name}`} value={choice[l.id] ?? ''} onChange={e => setChoice(c => ({ ...c, [l.id]: e.target.value }))}>
-                <option value="">Which tenant and unit is this?</option>
-                {free.map(t => <option key={t.id} value={t.id}>{t.name} · {t.unit} · {t.propertyName}</option>)}
-              </select>
-              <button className="btn btn-primary btn-sm" disabled={busy || !choice[l.id]} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'approve', tenantId: choice[l.id] }), 'Tenant connected.')}>Approve</button>
-              <button className="btn btn-sm" disabled={busy} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'reject' }), 'Request rejected.')}>Reject</button>
+        {pending.map(l => {
+          const needsTenantSelection = l.requestType !== 'general' && !l.tenantId
+          return (
+            <div key={l.id} className="space-y-2 py-2" style={{ borderTop: '1px solid var(--border-light)' }}>
+              <p className="text-sm font-semibold">{l.account?.name}</p>
+              <p className="text-xs" style={muted}>{l.account?.email} {l.account?.phone} · asked {new Date(l.requestedAt).toLocaleDateString()}</p>
+              {l.requestType === 'general' && l.selectedUnit && (
+                <p className="text-sm" style={muted}>Requested unit: {l.selectedUnit.unit} · {l.selectedUnit.property}</p>
+              )}
+              {l.requestType === 'invitation' && <p className="text-xs" style={muted}>Invitation to an existing tenant record</p>}
+              <div className="flex flex-wrap gap-2 items-center">
+                {needsTenantSelection && (
+                  <select className="field-select" aria-label={`Tenant record for ${l.account?.name}`} value={choice[l.id] ?? ''} onChange={e => setChoice(c => ({ ...c, [l.id]: e.target.value }))}>
+                    <option value="">Choose the existing tenant record</option>
+                    {free.map(t => <option key={t.id} value={t.id}>{t.name} · {t.unit} · {t.propertyName}</option>)}
+                  </select>
+                )}
+                <button className="btn btn-primary btn-sm" disabled={busy || (needsTenantSelection && !choice[l.id])} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'approve', ...(choice[l.id] ? { tenantId: choice[l.id] } : {}) }), 'Tenant connected.')}>Approve</button>
+                <button className="btn btn-sm" disabled={busy} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'reject' }), 'Request rejected.')}>Reject</button>
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
         {pending.length > 0 && free.length === 0 && <p className="text-xs" style={muted}>Add a tenant under Tenants before approving.</p>}
       </section>
 
