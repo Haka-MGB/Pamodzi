@@ -10,6 +10,9 @@ interface Link {
   status: 'pending' | 'approved' | 'rejected' | 'ended'
   tenantId: string | null
   requestedAt: string
+  requestType?: 'general' | 'invitation' | 'existing'
+  selectedUnit?: { id: string; unit: string; unitNumber: string; property: string } | null
+  existingTenant?: { id: string; name: string; unit: string; property: string } | null
   account: { name: string; email: string; phone: string } | null
 }
 
@@ -22,6 +25,8 @@ export default function ConnectPage() {
   const [qr, setQr] = useState('')
   const [links, setLinks] = useState<Link[]>([])
   const [sendTo, setSendTo] = useState('')
+  const [invitationToken, setInvitationToken] = useState('')
+  const [invitationExpiresAt, setInvitationExpiresAt] = useState('')
   const [choice, setChoice] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -62,8 +67,19 @@ export default function ConnectPage() {
     setBusy(false)
   }
 
+  async function createInvitation() {
+    if (!sendTo || busy) return
+    await run(async () => {
+      const result = await apiPost<{ token: string; expiresAt: string }>('/api/tenant-invitations', { tenantId: sendTo })
+      setInvitationToken(result.token)
+      setInvitationExpiresAt(result.expiresAt)
+    }, 'Invitation created. Send the token to the selected tenant.')
+  }
+
   const recipient = tenants.find(t => t.id === sendTo)
-  const message = `Connect with me on Pamodzi. Create your account in the Pamodzi tenant app, then enter this code: ${code}`
+  const message = invitationToken
+    ? `Your landlord has invited you to connect your existing Pamodzi tenancy. Paste this invitation token in the tenant app: ${invitationToken}`
+    : `Connect with me on Pamodzi. Create your account in the Pamodzi tenant app, then enter this code: ${code}`
   const text = encodeURIComponent(message)
 
   const connectedIds = new Set(links.filter(l => l.status === 'approved').map(l => l.tenantId))
@@ -91,10 +107,18 @@ export default function ConnectPage() {
             <p className="text-2xl font-black tracking-widest">{code || '…'}</p>
             <div className="field">
               <label className="field-label" htmlFor="sendTo">Send to</label>
-              <select id="sendTo" className="field-select" value={sendTo} onChange={e => setSendTo(e.target.value)}>
+              <select id="sendTo" className="field-select" value={sendTo} onChange={e => { setSendTo(e.target.value); setInvitationToken(''); setInvitationExpiresAt('') }}>
                 <option value="">Choose in the app I send with</option>
                 {free.map(t => <option key={t.id} value={t.id}>{t.name} · {t.unit}</option>)}
               </select>
+              <button className="btn btn-sm" disabled={!sendTo || busy} onClick={() => void createInvitation()}>Create existing-tenant invitation</button>
+              {invitationToken && (
+                <div className="space-y-2 rounded-lg p-3" style={{ background: 'var(--bg-page)' }}>
+                  <p className="text-xs" style={muted}>Invitation token · expires {new Date(invitationExpiresAt).toLocaleString()}</p>
+                  <p className="break-all text-xs font-mono">{invitationToken}</p>
+                  <button className="btn btn-sm" onClick={() => navigator.clipboard.writeText(invitationToken).then(() => showToast('success', 'Invitation token copied.'))}>Copy invitation token</button>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button className="btn btn-sm" disabled={!code} onClick={() => navigator.clipboard.writeText(message).then(() => showToast('success', 'Copied.'))}>Copy</button>
@@ -117,21 +141,34 @@ export default function ConnectPage() {
           <button className="btn btn-sm" disabled={busy} onClick={() => void load()}>Refresh</button>
         </div>
         {pending.length === 0 && <p className="text-xs" style={muted}>No requests waiting.</p>}
-        {pending.map(l => (
-          <div key={l.id} className="space-y-2 py-2" style={{ borderTop: '1px solid var(--border-light)' }}>
-            <p className="text-sm font-semibold">{l.account?.name}</p>
-            <p className="text-xs" style={muted}>{l.account?.email} {l.account?.phone} · asked {new Date(l.requestedAt).toLocaleDateString()}</p>
-            <div className="flex flex-wrap gap-2 items-center">
-              <select className="field-select" aria-label={`Tenant record for ${l.account?.name}`} value={choice[l.id] ?? ''} onChange={e => setChoice(c => ({ ...c, [l.id]: e.target.value }))}>
-                <option value="">Which tenant and unit is this?</option>
-                {free.map(t => <option key={t.id} value={t.id}>{t.name} · {t.unit} · {t.propertyName}</option>)}
-              </select>
-              <button className="btn btn-primary btn-sm" disabled={busy || !choice[l.id]} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'approve', tenantId: choice[l.id] }), 'Tenant connected.')}>Approve</button>
-              <button className="btn btn-sm" disabled={busy} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'reject' }), 'Request rejected.')}>Reject</button>
+        {pending.map(l => {
+          const needsTenantSelection = l.requestType !== 'general' && !l.tenantId
+          return (
+            <div key={l.id} className="space-y-2 py-2" style={{ borderTop: '1px solid var(--border-light)' }}>
+              <p className="text-sm font-semibold">{l.account?.name}</p>
+              <p className="text-xs" style={muted}>{l.account?.email} {l.account?.phone} · asked {new Date(l.requestedAt).toLocaleDateString()}</p>
+              {l.requestType === 'general' && l.selectedUnit && (
+                <p className="text-sm" style={muted}>Requested unit: {l.selectedUnit.unit} · {l.selectedUnit.property}</p>
+              )}
+              {l.requestType === 'invitation' && (
+                <p className="text-sm" style={muted}>
+                  Existing record: {l.existingTenant?.name ?? 'Tenant'} · {l.existingTenant?.unit ?? ''} · {l.existingTenant?.property ?? ''}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 items-center">
+                {needsTenantSelection && (
+                  <select className="field-select" aria-label={`Tenant record for ${l.account?.name}`} value={choice[l.id] ?? ''} onChange={e => setChoice(c => ({ ...c, [l.id]: e.target.value }))}>
+                    <option value="">Choose the existing tenant record</option>
+                    {free.map(t => <option key={t.id} value={t.id}>{t.name} · {t.unit} · {t.propertyName}</option>)}
+                  </select>
+                )}
+                <button className="btn btn-primary btn-sm" disabled={busy || (needsTenantSelection && !choice[l.id])} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'approve', ...(choice[l.id] ? { tenantId: choice[l.id] } : {}) }), 'Tenant connected.')}>Approve</button>
+                <button className="btn btn-sm" disabled={busy} onClick={() => void run(() => apiPatch(`/api/tenant-links/${l.id}`, { action: 'reject' }), 'Request rejected.')}>Reject</button>
+              </div>
             </div>
-          </div>
-        ))}
-        {pending.length > 0 && free.length === 0 && <p className="text-xs" style={muted}>Add a tenant under Tenants before approving.</p>}
+          )
+        })}
+        {pending.some(l => l.requestType !== 'general' && !l.tenantId) && free.length === 0 && <p className="text-xs" style={muted}>Add a tenant under Tenants before approving an existing-tenant request.</p>}
       </section>
 
       <section className="panel p-4 space-y-3">
