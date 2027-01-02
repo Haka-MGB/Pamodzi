@@ -15,9 +15,10 @@ export async function POST(request: NextRequest) {
   const hash = crypto.createHash('sha256').update(token).digest('hex')
   const s = await db()
   const { data: invitation } = await s.from('tenant_invitations')
-    .select('id, owner_id, tenant_id')
+    .select('id, owner_id, tenant_id, used_at')
     .eq('token_hash', hash)
     .is('revoked_at', null)
+    .is('used_at', null)
     .gt('expires_at', new Date().toISOString())
     .maybeSingle()
   if (!invitation) return fail('This invitation has expired or was revoked.', 404)
@@ -36,8 +37,13 @@ export async function POST(request: NextRequest) {
     requested_property_id: tenant.property_id,
   })
   if (error) return error.code === '23505'
-    ? fail('You already have a pending connection request for this landlord or tenancy.', 409)
+    ? fail('You already have a pending connection request for this landlord or tenancy, or this invitation has already been used.', 409)
     : fail('Unable to send the invitation request.', 500)
+
+  // The unique invitation_id index prevents concurrent reuse; used_at also
+  // records the consumed state for auditing and future revocation controls.
+  await s.from('tenant_invitations').update({ used_at: new Date().toISOString() })
+    .eq('id', invitation.id).is('used_at', null)
 
   return ok({ success: true }, { status: 201 })
 }
