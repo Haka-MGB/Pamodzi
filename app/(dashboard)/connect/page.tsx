@@ -24,6 +24,8 @@ export default function ConnectPage() {
   const [qr, setQr] = useState('')
   const [links, setLinks] = useState<Link[]>([])
   const [sendTo, setSendTo] = useState('')
+  const [invitationToken, setInvitationToken] = useState('')
+  const [invitationExpiresAt, setInvitationExpiresAt] = useState('')
   const [choice, setChoice] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -64,8 +66,19 @@ export default function ConnectPage() {
     setBusy(false)
   }
 
+  async function createInvitation() {
+    if (!sendTo || busy) return
+    await run(async () => {
+      const result = await apiPost<{ token: string; expiresAt: string }>('/api/tenant-invitations', { tenantId: sendTo })
+      setInvitationToken(result.token)
+      setInvitationExpiresAt(result.expiresAt)
+    }, 'Invitation created. Send the token to the selected tenant.')
+  }
+
   const recipient = tenants.find(t => t.id === sendTo)
-  const message = `Connect with me on Pamodzi. Create your account in the Pamodzi tenant app, then enter this code: ${code}`
+  const message = invitationToken
+    ? `Your landlord has invited you to connect your existing Pamodzi tenancy. Paste this invitation token in the tenant app: ${invitationToken}`
+    : `Connect with me on Pamodzi. Create your account in the Pamodzi tenant app, then enter this code: ${code}`
   const text = encodeURIComponent(message)
 
   const connectedIds = new Set(links.filter(l => l.status === 'approved').map(l => l.tenantId))
@@ -93,10 +106,18 @@ export default function ConnectPage() {
             <p className="text-2xl font-black tracking-widest">{code || '…'}</p>
             <div className="field">
               <label className="field-label" htmlFor="sendTo">Send to</label>
-              <select id="sendTo" className="field-select" value={sendTo} onChange={e => setSendTo(e.target.value)}>
+              <select id="sendTo" className="field-select" value={sendTo} onChange={e => { setSendTo(e.target.value); setInvitationToken(''); setInvitationExpiresAt('') }}>
                 <option value="">Choose in the app I send with</option>
                 {free.map(t => <option key={t.id} value={t.id}>{t.name} · {t.unit}</option>)}
               </select>
+              <button className="btn btn-sm" disabled={!sendTo || busy} onClick={() => void createInvitation()}>Create existing-tenant invitation</button>
+              {invitationToken && (
+                <div className="space-y-2 rounded-lg p-3" style={{ background: 'var(--bg-page)' }}>
+                  <p className="text-xs" style={muted}>Invitation token · expires {new Date(invitationExpiresAt).toLocaleString()}</p>
+                  <p className="break-all text-xs font-mono">{invitationToken}</p>
+                  <button className="btn btn-sm" onClick={() => navigator.clipboard.writeText(invitationToken).then(() => showToast('success', 'Invitation token copied.'))}>Copy invitation token</button>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button className="btn btn-sm" disabled={!code} onClick={() => navigator.clipboard.writeText(message).then(() => showToast('success', 'Copied.'))}>Copy</button>
