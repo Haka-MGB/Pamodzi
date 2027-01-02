@@ -12,6 +12,7 @@ interface Link {
   requestedAt: string
   requestType?: 'general' | 'invitation' | 'existing'
   selectedUnit?: { id: string; unit: string; unitNumber: string; property: string } | null
+  existingTenant?: { id: string; name: string; unit: string; property: string } | null
   account: { name: string; email: string; phone: string } | null
 }
 
@@ -149,7 +150,11 @@ export default function ConnectPage() {
               {l.requestType === 'general' && l.selectedUnit && (
                 <p className="text-sm" style={muted}>Requested unit: {l.selectedUnit.unit} · {l.selectedUnit.property}</p>
               )}
-              {l.requestType === 'invitation' && <p className="text-xs" style={muted}>Invitation to an existing tenant record</p>}
+              {l.requestType === 'invitation' && (
+                <p className="text-sm" style={muted}>
+                  Existing record: {l.existingTenant?.name ?? 'Tenant'} · {l.existingTenant?.unit ?? ''} · {l.existingTenant?.property ?? ''}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2 items-center">
                 {needsTenantSelection && (
                   <select className="field-select" aria-label={`Tenant record for ${l.account?.name}`} value={choice[l.id] ?? ''} onChange={e => setChoice(c => ({ ...c, [l.id]: e.target.value }))}>
