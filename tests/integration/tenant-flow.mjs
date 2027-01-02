@@ -52,7 +52,7 @@ const account = async label => {
   const email = `t-${label}-${run}@example.com`
   const r = await call('POST', '/api/tenant/register', { body: { name: `App ${label}`, email, phone: '', password: 'password123' } })
   is(r, 201)
-  if (!r.data.token) throw new Error('register returned no token; run this flow against a disposable deployment with PAMODZI_AUTO_VERIFY_ACCOUNTS=true')
+  if (!r.data.token) throw new Error('register returned no token; run this flow against a disposable deployment with REQUIRE_EMAIL_VERIFICATION unset')
   return { email, token: r.data.token }
 }
 const me = token => call('GET', '/api/tenant/me', { token })
