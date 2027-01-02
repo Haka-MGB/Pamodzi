@@ -163,7 +163,7 @@ export default function ConnectPage() {
             </div>
           )
         })}
-        {pending.length > 0 && free.length === 0 && <p className="text-xs" style={muted}>Add a tenant under Tenants before approving.</p>}
+        {pending.some(l => l.requestType !== 'general' && !l.tenantId) && free.length === 0 && <p className="text-xs" style={muted}>Add a tenant under Tenants before approving an existing-tenant request.</p>}
       </section>
 
       <section className="panel p-4 space-y-3">
